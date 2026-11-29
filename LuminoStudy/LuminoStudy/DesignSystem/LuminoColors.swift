@@ -1,0 +1,46 @@
+import SwiftUI
+
+enum LuminoColors {
+    // Separate identity and academic-interaction blues per MOB.0.2.B.
+    static let corporate = Color(hex: 0x0866C2)
+    static let corporateStrong = Color(hex: 0x0755A2)
+    static let academicInteraction = Color(hex: 0x1464F4)
+    static let dangerText = Color(hex: 0xB42318)
+    static let dangerSurface = Color(hex: 0xFEF3F2)
+
+    static func canvas(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x101722) : Color(hex: 0xF7F9FC)
+    }
+
+    static func surface(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x182230) : Color.white
+    }
+
+    static func primaryText(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xF8FAFC) : Color(hex: 0x182230)
+    }
+
+    static func secondaryText(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xCBD5E1) : Color(hex: 0x475569)
+    }
+
+    static func mutedText(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xA3B1C2) : Color(hex: 0x64748B)
+    }
+
+    static func controlBorder(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x70839B) : Color(hex: 0x7A899B)
+    }
+}
+
+extension Color {
+    fileprivate init(hex: UInt32) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}

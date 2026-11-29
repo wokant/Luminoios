@@ -1,41 +1,112 @@
-//
-//  LuminoStudyUITests.swift
-//  LuminoStudyUITests
-//
-//  Created by Leonardo Mendez on 17/11/26.
-//
-
 import XCTest
 
 final class LuminoStudyUITests: XCTestCase {
-
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testSplashCanBeHeldForReview() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--lumino-hold-splash"]
+        app.launch()
+
+        XCTAssertTrue(app.otherElements["splashScreen"].waitForExistence(timeout: 5))
+        let loadingAnnouncement = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Cargando Lumino Study"))
+            .firstMatch
+        XCTAssertTrue(loadingAnnouncement.exists)
+    }
+
+    @MainActor
+    func testStartupContinuesToLogin() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["loginEmailField"].exists)
+        XCTAssertTrue(app.secureTextFields["loginPasswordField"].exists)
+        XCTAssertTrue(app.buttons["loginSubmitButton"].exists)
+    }
+
+    @MainActor
+    func testSyntheticLoginDoesNotCreateRealSession() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 5))
+
+        app.textFields["loginEmailField"].tap()
+        app.textFields["loginEmailField"].typeText("docente@demo.lumino")
+        app.secureTextFields["loginPasswordField"].tap()
+        app.secureTextFields["loginPasswordField"].typeText("LuminoDemo123!")
+        app.buttons["loginSubmitButton"].tap()
+
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "No se creó una sesión real")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].exists, "El flujo mock no navega a un dashboard.")
+    }
+
+    @MainActor
+    func testPasswordVisibilityAndEmailKeyboard() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let email = app.textFields["loginEmailField"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 2))
+
+        let password = app.secureTextFields["loginPasswordField"]
+        password.tap()
+        password.typeText("synthetic")
+        app.buttons["togglePasswordVisibility"].tap()
+
+        XCTAssertTrue(app.buttons["Ocultar contraseña"].exists)
+        XCTAssertTrue(app.textFields["loginPasswordField"].exists)
+    }
+
+    @MainActor
+    func testLoadingAndRejectedSyntheticCredentials() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let email = app.textFields["loginEmailField"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("student@demo.lumino")
+        let password = app.secureTextFields["loginPasswordField"]
+        password.tap()
+        password.typeText("SyntheticPass123!")
+        app.buttons["loginSubmitButton"].tap()
+
+        let loginButton = app.buttons["loginSubmitButton"]
+        XCTAssertTrue(loginButton.label.contains("Validando"))
+        XCTAssertFalse(loginButton.isEnabled)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Datos de demostración no reconocidos")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLoginRequiresValidEmailAndPassword() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["loginSubmitButton"].waitForExistence(timeout: 5))
+        app.buttons["loginSubmitButton"].tap()
+
+        XCTAssertTrue(app.staticTexts["Escribe un correo electrónico válido."].exists)
+        XCTAssertTrue(app.staticTexts["Escribe tu contraseña."].exists)
+    }
+
+    @MainActor
+    func testRecoveryIsClearlyMarkedAsPendingIntegration() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let recoveryButton = app.buttons["passwordRecoveryNoticeButton"]
+        XCTAssertTrue(recoveryButton.waitForExistence(timeout: 5))
+        recoveryButton.tap()
+
+        XCTAssertTrue(app.alerts["Recuperación de contraseña"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "servicio de autenticación")).firstMatch.exists)
     }
 
     @MainActor
     func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {
             XCUIApplication().launch()
         }

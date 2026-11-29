@@ -1,21 +1,33 @@
-//
-//  ContentView.swift
-//  LuminoStudy
-//
-//  Created by Leonardo Mendez on 17/11/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @State private var route: AppRoute = .splash
+    private let startupRepository: any StartupRepository
+    private let loginRepository: any LoginRepository
+
+    init(
+        startupRepository: any StartupRepository = MockStartupRepository(),
+        loginRepository: any LoginRepository = MockLoginRepository()
+    ) {
+        self.startupRepository = startupRepository
+        self.loginRepository = loginRepository
+    }
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            switch route {
+            case .splash:
+                SplashView()
+                    .task {
+                        guard !ProcessInfo.processInfo.arguments.contains("--lumino-hold-splash") else { return }
+                        route = await startupRepository.resolveInitialRoute()
+                    }
+            case .login:
+                LoginView(viewModel: LoginViewModel(repository: loginRepository))
+            }
         }
-        .padding()
+        .tint(LuminoColors.academicInteraction)
+        .animation(.easeInOut(duration: 0.2), value: route)
     }
 }
 
