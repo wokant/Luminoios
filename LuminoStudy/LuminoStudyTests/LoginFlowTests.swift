@@ -11,13 +11,9 @@ struct LoginFlowTests {
     }
 
     @MainActor
-    @Test func mockAcceptsOnlyItsSyntheticTeacherAccount() async {
-        let repository = MockLoginRepository()
-        let accepted = await repository.authenticate(LoginCredentials(email: "docente@demo.lumino", password: "LuminoDemo123!"))
-        let rejected = await repository.authenticate(LoginCredentials(email: "student@demo.lumino", password: "LuminoDemo123!"))
-
-        #expect(accepted == .accepted(role: .teacher))
-        #expect(rejected == .rejected)
+    @Test func validatesOpenAPIPasswordMinimumLength() {
+        #expect(LoginInputValidation.passwordError(for: String(repeating: "x", count: 11)) != nil)
+        #expect(LoginInputValidation.passwordError(for: String(repeating: "x", count: 12)) == nil)
         #expect(MobileRole.allCases.map(\.rawValue) == ["STUDENT", "GUARDIAN", "TEACHER"])
     }
 }

@@ -10,7 +10,7 @@ struct SplashView: View {
                 .accessibilityHidden(true)
 
             ProgressView()
-                .tint(LuminoColors.academicInteraction)
+                .tint(LuminoColors.loadingIndicator(for: colorScheme))
                 .accessibilityLabel("Cargando Lumino Study")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -12,10 +12,28 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var statusMessage: String?
     @Published private(set) var statusIsError = false
 
-    private let repository: any LoginRepository
+    @Published private(set) var authenticatedUser: AuthenticatedUserSnapshot?
 
-    init(repository: any LoginRepository) {
+    private let repository: any AuthenticationRepository
+
+    init(repository: any AuthenticationRepository) {
         self.repository = repository
+    }
+
+    func restoreSession() async {
+        do {
+            authenticatedUser = try await repository.restoreSession()
+            if authenticatedUser != nil {
+                statusMessage = "Sesión móvil restaurada. La navegación estará disponible en MOB.1.3."
+                statusIsError = false
+            }
+        } catch let error as AuthenticationError {
+            statusMessage = error.localizedDescription
+            statusIsError = true
+        } catch {
+            statusMessage = AuthenticationError.networkUnavailable.localizedDescription
+            statusIsError = true
+        }
     }
 
     func submit() async {
@@ -27,13 +45,61 @@ final class LoginViewModel: ObservableObject {
 
         isSubmitting = true
         defer { isSubmitting = false }
-        let result = await repository.authenticate(LoginCredentials(email: email, password: password))
-        switch result {
-        case let .accepted(role):
-            statusMessage = "Acceso de demostración como \(role.displayName.lowercased()). No se creó una sesión real."
-        case .rejected:
+        do {
+            authenticatedUser = try await repository.login(LoginCredentials(email: email, password: password))
+            statusMessage = "Sesión móvil activa. La navegación estará disponible en MOB.1.3."
+            statusIsError = false
+            password = ""
+        } catch let error as AuthenticationError {
             statusIsError = true
-            statusMessage = "Datos de demostración no reconocidos. Revisa el ejemplo local de desarrollo."
+            statusMessage = error.localizedDescription
+        } catch {
+            statusIsError = true
+            statusMessage = AuthenticationError.networkUnavailable.localizedDescription
+        }
+    }
+
+    func logout() async {
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            try await repository.logout()
+            authenticatedUser = nil
+            password = ""
+            statusMessage = "La sesión se cerró en este dispositivo."
+            statusIsError = false
+        } catch let error as AuthenticationError {
+            authenticatedUser = nil
+            password = ""
+            statusMessage = error.localizedDescription
+            statusIsError = true
+        } catch {
+            authenticatedUser = nil
+            password = ""
+            statusMessage = AuthenticationError.networkUnavailable.localizedDescription
+            statusIsError = true
+        }
+    }
+
+    func logoutAll() async {
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            try await repository.logoutAll()
+            authenticatedUser = nil
+            password = ""
+            statusMessage = "Se revocaron los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar."
+            statusIsError = false
+        } catch let error as AuthenticationError {
+            authenticatedUser = nil
+            password = ""
+            statusMessage = error.localizedDescription
+            statusIsError = true
+        } catch {
+            authenticatedUser = nil
+            password = ""
+            statusMessage = AuthenticationError.networkUnavailable.localizedDescription
+            statusIsError = true
         }
     }
 }

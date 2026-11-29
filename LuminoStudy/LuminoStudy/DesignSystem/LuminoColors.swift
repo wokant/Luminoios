@@ -28,6 +28,18 @@ enum LuminoColors {
         scheme == .dark ? Color(hex: 0xA3B1C2) : Color(hex: 0x64748B)
     }
 
+    static func placeholderText(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xCBD5E1) : Color(hex: 0x475569)
+    }
+
+    static func interactiveText(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x8DB4FF) : academicInteraction
+    }
+
+    static func loadingIndicator(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x8DB4FF) : academicInteraction
+    }
+
     static func controlBorder(for scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(hex: 0x70839B) : Color(hex: 0x7A899B)
     }

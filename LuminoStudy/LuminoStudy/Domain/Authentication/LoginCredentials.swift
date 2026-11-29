@@ -1,6 +1,6 @@
 import Foundation
 
-struct LoginCredentials: Equatable, Sendable {
+nonisolated struct LoginCredentials: Equatable, Sendable {
     let email: String
     let password: String
 
@@ -9,7 +9,7 @@ struct LoginCredentials: Equatable, Sendable {
     }
 }
 
-enum MobileRole: String, CaseIterable, Sendable {
+nonisolated enum MobileRole: String, CaseIterable, Sendable {
     case student = "STUDENT"
     case guardian = "GUARDIAN"
     case teacher = "TEACHER"
@@ -23,20 +23,11 @@ enum MobileRole: String, CaseIterable, Sendable {
     }
 }
 
-enum DemoLoginResult: Equatable, Sendable {
-    case accepted(role: MobileRole)
-    case rejected
-}
-
-protocol LoginRepository: Sendable {
-    func authenticate(_ credentials: LoginCredentials) async -> DemoLoginResult
-}
-
 protocol StartupRepository: Sendable {
     func resolveInitialRoute() async -> AppRoute
 }
 
-enum LoginInputValidation {
+nonisolated enum LoginInputValidation {
     static func emailError(for email: String) -> String? {
         let value = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = value.split(separator: "@", omittingEmptySubsequences: false)
@@ -51,6 +42,9 @@ enum LoginInputValidation {
     }
 
     static func passwordError(for password: String) -> String? {
-        password.isEmpty ? "Escribe tu contraseña." : nil
+        if password.isEmpty {
+            return "Escribe tu contraseña."
+        }
+        return password.count < 12 ? "La contraseña debe tener al menos 12 caracteres." : nil
     }
 }

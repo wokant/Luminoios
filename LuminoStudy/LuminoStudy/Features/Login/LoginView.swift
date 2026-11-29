@@ -4,7 +4,13 @@ struct LoginView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var viewModel: LoginViewModel
     @State private var isRecoveryNoticePresented = false
+    @State private var isLogoutAllConfirmationPresented = false
     @FocusState private var focusedField: Field?
+    @ScaledMetric(relativeTo: .caption) private var eyebrowFontSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .largeTitle) private var headingFontSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .footnote) private var fieldLabelFontSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var interactiveFontSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .headline) private var sessionTitleFontSize: CGFloat = 18
 
     private enum Field: Hashable {
         case email
@@ -50,7 +56,15 @@ struct LoginView: View {
         .alert("Recuperación de contraseña", isPresented: $isRecoveryNoticePresented) {
             Button("Entendido", role: .cancel) { }
         } message: {
-            Text("La recuperación estará disponible cuando se integre el servicio de autenticación.")
+            Text("La recuperación de contraseña no está disponible en esta fase.")
+        }
+        .confirmationDialog("Cerrar todas las sesiones", isPresented: $isLogoutAllConfirmationPresented, titleVisibility: .visible) {
+            Button("Cerrar todas las sesiones", role: .destructive) {
+                Task { await viewModel.logoutAll() }
+            }
+            Button("Cancelar", role: .cancel) { }
+        } message: {
+            Text("Se revocarán los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar; esta app borrará su sesión local ahora.")
         }
         .accessibilityIdentifier("loginScreen")
     }
@@ -58,11 +72,11 @@ struct LoginView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("ACCESO SEGURO")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .font(.system(size: eyebrowFontSize, weight: .bold, design: .rounded))
                 .tracking(1.6)
-                .foregroundStyle(LuminoColors.corporate)
+                .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
             Text("Bienvenido de nuevo")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: headingFontSize, weight: .bold, design: .rounded))
                 .tracking(-0.5)
                 .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                 .fixedSize(horizontal: false, vertical: true)
@@ -76,15 +90,23 @@ struct LoginView: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if let user = viewModel.authenticatedUser {
+                authenticatedSession(user)
+            } else {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Correo electrónico")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: fieldLabelFontSize, weight: .semibold))
                     .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                 HStack(spacing: 12) {
                     Image(systemName: "envelope")
                         .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
                         .accessibilityHidden(true)
-                    TextField("nombre@colegio.edu.co", text: $viewModel.email)
+                    TextField(
+                        "Correo electrónico",
+                        text: $viewModel.email,
+                        prompt: Text("nombre@colegio.edu.co").foregroundColor(LuminoColors.placeholderText(for: colorScheme))
+                    )
+                        .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -105,7 +127,7 @@ struct LoginView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Contraseña")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: fieldLabelFontSize, weight: .semibold))
                     .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                 HStack(spacing: 12) {
                     Image(systemName: "lock")
@@ -113,9 +135,19 @@ struct LoginView: View {
                         .accessibilityHidden(true)
                     Group {
                         if viewModel.isPasswordVisible {
-                            TextField("Escribe tu contraseña", text: $viewModel.password)
+                            TextField(
+                                "Contraseña",
+                                text: $viewModel.password,
+                                prompt: Text("Escribe tu contraseña").foregroundColor(LuminoColors.placeholderText(for: colorScheme))
+                            )
+                                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                         } else {
-                            SecureField("Escribe tu contraseña", text: $viewModel.password)
+                            SecureField(
+                                "Contraseña",
+                                text: $viewModel.password,
+                                prompt: Text("Escribe tu contraseña").foregroundColor(LuminoColors.placeholderText(for: colorScheme))
+                            )
+                                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                         }
                     }
                     .textContentType(.password)
@@ -147,6 +179,7 @@ struct LoginView: View {
                     fieldError(passwordError, identifier: "passwordError")
                 }
             }
+            }
 
             if let message = viewModel.statusMessage {
                 HStack(alignment: .top, spacing: 10) {
@@ -162,32 +195,75 @@ struct LoginView: View {
                 .accessibilityIdentifier("loginStatusMessage")
             }
 
-            Button {
-                focusedField = nil
-                Task { await viewModel.submit() }
-            } label: {
-                HStack(spacing: 10) {
-                    if viewModel.isSubmitting { ProgressView().tint(.white) }
-                    Text(viewModel.isSubmitting ? "Validando…" : "Iniciar sesión")
-                        .font(.system(size: 16, weight: .bold))
+            if viewModel.authenticatedUser == nil {
+                Button {
+                    focusedField = nil
+                    Task { await viewModel.submit() }
+                } label: {
+                    HStack(spacing: 10) {
+                        if viewModel.isSubmitting { ProgressView().tint(.white) }
+                        Text(viewModel.isSubmitting ? "Validando…" : "Iniciar sesión")
+                            .font(.system(size: 16, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .foregroundStyle(.white)
+                    .background(LuminoColors.corporate, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .foregroundStyle(.white)
-                .background(LuminoColors.corporate, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(viewModel.isSubmitting)
-            .accessibilityIdentifier("loginSubmitButton")
+                .buttonStyle(.plain)
+                .disabled(viewModel.isSubmitting)
+                .accessibilityIdentifier("loginSubmitButton")
 
-            Button("¿Olvidaste tu contraseña?") {
-                isRecoveryNoticePresented = true
+                Button("¿Olvidaste tu contraseña?") {
+                    isRecoveryNoticePresented = true
+                }
+                .font(.system(size: interactiveFontSize, weight: .semibold))
+                .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityIdentifier("passwordRecoveryNoticeButton")
+            } else {
+                Button("Cerrar sesión") {
+                    Task { await viewModel.logout() }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(viewModel.isSubmitting)
+                .accessibilityIdentifier("logoutButton")
+
+                Button("Cerrar todas las sesiones") {
+                    isLogoutAllConfirmationPresented = true
+                }
+                .font(.system(size: interactiveFontSize, weight: .semibold))
+                .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(viewModel.isSubmitting)
+                .accessibilityIdentifier("logoutAllButton")
             }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(LuminoColors.academicInteraction)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .accessibilityIdentifier("passwordRecoveryNoticeButton")
         }
+    }
+
+    private func authenticatedSession(_ user: AuthenticatedUserSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Sesión móvil activa")
+                .font(.system(size: sessionTitleFontSize, weight: .semibold, design: .rounded))
+                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                .accessibilityAddTraits(.isHeader)
+            Text("\(user.profile.firstName) \(user.profile.lastName)")
+                .font(.body)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+            Text(user.profile.email)
+                .font(.footnote)
+                .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+            Text("La navegación por institución y perfil estará disponible en MOB.1.3.")
+                .font(.footnote)
+                .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(LuminoColors.canvas(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("authenticatedSessionPanel")
     }
 
     private func fieldError(_ message: String, identifier: String) -> some View {
@@ -211,5 +287,5 @@ private extension Color {
 }
 
 #Preview {
-    LoginView(viewModel: LoginViewModel(repository: MockLoginRepository()))
+    LoginView(viewModel: LoginViewModel(repository: UnconfiguredAuthenticationRepository()))
 }
