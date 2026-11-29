@@ -7,7 +7,7 @@ struct SessionCoordinatorTests {
     @Test func loginStoresOnlyRefreshTokenAndReturnsMobileProfile() async throws {
         let service = FakeMobileAuthService()
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         let snapshot = try await coordinator.login(
             LoginCredentials(email: "student@example.edu", password: "synthetic-password")
@@ -23,7 +23,7 @@ struct SessionCoordinatorTests {
 
     @Test func loginRejectsPasswordsShorterThanOpenAPIConstraintBeforeRequest() async throws {
         let service = FakeMobileAuthService()
-        let coordinator = SessionCoordinator(service: service, tokenStore: InMemoryRefreshTokenStore())
+        let coordinator = makeCoordinator(service: service, tokenStore: InMemoryRefreshTokenStore())
 
         do {
             _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "short"))
@@ -36,7 +36,7 @@ struct SessionCoordinatorTests {
 
     @Test func wrongCredentialsMapToGenericAuthenticationFailure() async throws {
         let service = FakeMobileAuthService(loginError: HTTPClientError.http(statusCode: 401, error: nil))
-        let coordinator = SessionCoordinator(service: service, tokenStore: InMemoryRefreshTokenStore())
+        let coordinator = makeCoordinator(service: service, tokenStore: InMemoryRefreshTokenStore())
 
         do {
             _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
@@ -50,7 +50,7 @@ struct SessionCoordinatorTests {
     @Test func networkFailureDuringNewLoginKeepsExistingSession() async throws {
         let service = FakeMobileAuthService()
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
         _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
         await service.setLoginError(.networkUnavailable)
 
@@ -68,7 +68,7 @@ struct SessionCoordinatorTests {
     @Test func unauthorizedProfileAfterLoginClearsIssuedSession() async throws {
         let service = FakeMobileAuthService()
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
         await service.setCurrentUserError(.http(statusCode: 401, error: nil))
 
         do {
@@ -86,7 +86,7 @@ struct SessionCoordinatorTests {
         let service = FakeMobileAuthService()
         await service.setCurrentUserStatus("INACTIVE")
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         do {
             _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
@@ -97,8 +97,8 @@ struct SessionCoordinatorTests {
 
         #expect(try store.read() == nil)
         #expect(await coordinator.currentUser() == nil)
-        #expect(await service.logoutCallCount() == 1)
-        #expect(await service.lastLogoutRefreshToken() == "refresh-synthetic")
+        #expect(await service.mobileLogoutCallCount() == 1)
+        #expect(await service.lastMobileLogoutRefreshToken() == "refresh-synthetic")
     }
 
     @Test func authMeMapsAllMobileRolesAndRejectsAdministrativeRoles() throws {
@@ -144,7 +144,7 @@ struct SessionCoordinatorTests {
     @Test func concurrentRestoreRequestsShareOneRefreshAndPersistRotatedToken() async throws {
         let service = FakeMobileAuthService(refreshDelayNanoseconds: 80_000_000)
         let store = InMemoryRefreshTokenStore(token: "refresh-old-synthetic")
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         async let first = coordinator.restoreSession()
         async let second = coordinator.restoreSession()
@@ -158,7 +158,7 @@ struct SessionCoordinatorTests {
     @Test func connectivityErrorDuringRestorePreservesRefreshToken() async throws {
         let service = FakeMobileAuthService(refreshError: HTTPClientError.networkUnavailable)
         let store = InMemoryRefreshTokenStore(token: "refresh-retained-synthetic")
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         do {
             _ = try await coordinator.restoreSession()
@@ -174,7 +174,7 @@ struct SessionCoordinatorTests {
         let service = FakeMobileAuthService()
         await service.setCurrentUserStatus("INACTIVE")
         let store = InMemoryRefreshTokenStore(token: "refresh-old-synthetic")
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         do {
             _ = try await coordinator.restoreSession()
@@ -185,15 +185,14 @@ struct SessionCoordinatorTests {
 
         #expect(try store.read() == nil)
         #expect(await coordinator.currentUser() == nil)
-        #expect(await service.logoutCallCount() == 1)
-        #expect(await service.lastLogoutAccessToken() == "access-refreshed-synthetic")
-        #expect(await service.lastLogoutRefreshToken() == "refresh-rotated-synthetic")
+        #expect(await service.mobileLogoutCallCount() == 1)
+        #expect(await service.lastMobileLogoutRefreshToken() == "refresh-rotated-synthetic")
     }
 
     @Test func revokedRefreshClearsLocalSession() async throws {
         let service = FakeMobileAuthService(refreshError: HTTPClientError.http(statusCode: 401, error: nil))
         let store = InMemoryRefreshTokenStore(token: "refresh-revoked-synthetic")
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         do {
             let restored = try await coordinator.restoreSession()
@@ -208,7 +207,7 @@ struct SessionCoordinatorTests {
     @Test func logoutDuringRefreshPreventsLateRefreshFromRestoringSession() async throws {
         let service = FakeMobileAuthService(blockRefresh: true)
         let store = InMemoryRefreshTokenStore(token: "refresh-race-synthetic")
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
         let deletionSignal = AsyncSignal()
         store.onDelete = { Task { await deletionSignal.signal() } }
 
@@ -228,14 +227,14 @@ struct SessionCoordinatorTests {
 
         #expect(try store.read() == nil)
         #expect(await coordinator.currentUser() == nil)
-        #expect(await service.lastLogoutAccessToken() == "access-late-synthetic")
-        #expect(await service.lastLogoutRefreshToken() == "refresh-late-synthetic")
+        #expect(await service.mobileLogoutCallCount() == 1)
+        #expect(await service.lastMobileLogoutRefreshToken() == "refresh-race-synthetic")
     }
 
     @Test func loginResponseArrivingAfterLogoutIsRevokedCompensatorily() async throws {
         let service = FakeMobileAuthService(blockLogin: true)
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
 
         let loginTask = Task {
             try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
@@ -250,31 +249,224 @@ struct SessionCoordinatorTests {
         } catch let error as AuthenticationError {
             #expect(error == .sessionSuperseded)
         }
-        #expect(await service.logoutCallCount() == 1)
-        #expect(await service.lastLogoutAccessToken() == "access-synthetic")
-        #expect(await service.lastLogoutRefreshToken() == "refresh-synthetic")
+        #expect(await service.mobileLogoutCallCount() == 1)
+        #expect(await service.lastMobileLogoutRefreshToken() == "refresh-synthetic")
         #expect(try store.read() == nil)
         #expect(await coordinator.currentUser() == nil)
     }
 
-    @Test func logoutRefreshesBeforeRevocationWithoutParsingOpaqueExpiry() async throws {
+    @Test func logoutWithExpiredAccessTokenDoesNotRefreshAndUsesMobileEndpoint() async throws {
         let service = FakeMobileAuthService()
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let clock = MutableTestClock(Date(timeIntervalSince1970: 1_700_000_000))
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: store,
+            pendingLogoutStore: InMemoryPendingMobileLogoutStore(),
+            clock: { clock.now }
+        )
         _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        clock.advance(by: 16 * 60)
 
         try await coordinator.logout()
 
-        #expect(await service.refreshCallCount() == 1)
-        #expect(await service.lastLogoutAccessToken() == "access-refreshed-synthetic")
-        #expect(await service.lastLogoutRefreshToken() == "refresh-rotated-synthetic")
+        #expect(await service.refreshCallCount() == 0)
+        #expect(await service.mobileLogoutCallCount() == 1)
+        #expect(await service.lastMobileLogoutRefreshToken() == "refresh-synthetic")
         #expect(try store.read() == nil)
+    }
+
+    @Test func offlineLogoutClosesLocallyQueuesSeparatelyAndRetriesIdempotently() async throws {
+        let service = FakeMobileAuthService(mobileLogoutError: .networkUnavailable)
+        let activeStore = InMemoryRefreshTokenStore()
+        let pendingStore = InMemoryPendingMobileLogoutStore()
+        let clock = MutableTestClock(Date(timeIntervalSince1970: 1_700_000_000))
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: activeStore,
+            pendingLogoutStore: pendingStore,
+            clock: { clock.now }
+        )
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+
+        do {
+            try await coordinator.logout()
+            Issue.record("Expected local logout with queued remote revocation")
+        } catch let error as AuthenticationError {
+            #expect(error == .logoutRevocationPending)
+        }
+
+        #expect(await coordinator.currentUser() == nil)
+        #expect(try activeStore.read() == nil)
+        #expect(try pendingStore.pending(now: clock.now).map(\.refreshToken) == ["refresh-synthetic"])
+        #expect(await service.refreshTokensUsed().isEmpty)
+
+        await service.setMobileLogoutError(nil)
+        clock.advance(by: 3)
+        await coordinator.retryPendingMobileLogouts()
+        await coordinator.retryPendingMobileLogouts()
+
+        #expect(await service.refreshTokensUsed().isEmpty)
+        #expect(try pendingStore.pending(now: clock.now).isEmpty)
+        #expect(await service.mobileLogoutCallCount() == 2)
+    }
+
+    @Test func repeatedLogoutDoesNotReuseOrResendAnAlreadyClearedActiveSession() async throws {
+        let service = FakeMobileAuthService()
+        let coordinator = makeCoordinator(service: service, tokenStore: InMemoryRefreshTokenStore())
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+
+        try await coordinator.logout()
+        try await coordinator.logout()
+
+        #expect(await service.mobileLogoutCallCount() == 1)
+        #expect(await service.refreshCallCount() == 0)
+        #expect(await service.refreshTokensUsed().isEmpty)
+    }
+
+    @Test func logoutPreservesActiveSessionWhenRevocationQueueCannotAcceptToken() async throws {
+        let service = FakeMobileAuthService()
+        let activeStore = InMemoryRefreshTokenStore()
+        let pendingStore = InMemoryPendingMobileLogoutStore()
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: activeStore,
+            pendingLogoutStore: pendingStore
+        )
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        for index in 0..<KeychainPendingMobileLogoutStore.maximumEntries {
+            try pendingStore.enqueue(refreshToken: "pending-refresh-\(index)-synthetic", now: Date())
+        }
+
+        do {
+            try await coordinator.logout()
+            Issue.record("Logout must fail safely when its revocation token cannot be queued")
+        } catch let error as AuthenticationError {
+            #expect(error == .secureStorage)
+        }
+
+        #expect(await coordinator.currentUser() != nil)
+        #expect(try activeStore.read() == "refresh-synthetic")
+        #expect(await service.mobileLogoutCallCount() == 0)
+    }
+
+    @Test func restoreNeverUsesPendingRefreshTokenForAuthentication() async throws {
+        let service = FakeMobileAuthService()
+        let activeStore = InMemoryRefreshTokenStore(token: "queued-refresh-synthetic")
+        let pendingStore = InMemoryPendingMobileLogoutStore()
+        try pendingStore.enqueue(refreshToken: "queued-refresh-synthetic", now: Date())
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: activeStore,
+            pendingLogoutStore: pendingStore
+        )
+
+        let snapshot = try await coordinator.restoreSession()
+
+        #expect(snapshot == nil)
+        #expect(await service.refreshCallCount() == 0)
+        #expect(await service.refreshTokensUsed().isEmpty)
+        #expect(try activeStore.read() == nil)
+    }
+
+    @Test func restoreWaitsWhileAnotherLogoutIsQueuedWithoutAuthenticatingQueueToken() async throws {
+        let service = FakeMobileAuthService(mobileLogoutError: .networkUnavailable)
+        let activeStore = InMemoryRefreshTokenStore(token: "active-refresh-synthetic")
+        let pendingStore = InMemoryPendingMobileLogoutStore()
+        try pendingStore.enqueue(refreshToken: "other-device-refresh-synthetic", now: Date())
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: activeStore,
+            pendingLogoutStore: pendingStore
+        )
+
+        let snapshot = try await coordinator.restoreSession()
+
+        #expect(snapshot == nil)
+        #expect(await service.refreshCallCount() == 0)
+        #expect(await service.refreshTokensUsed().isEmpty)
+        #expect(try activeStore.read() == "active-refresh-synthetic")
+        #expect(try pendingStore.pending(now: Date()).map(\.refreshToken) == ["other-device-refresh-synthetic"])
+    }
+
+    @Test func protectedAccessTokenRefreshesBeforeExpirySingleFlight() async throws {
+        let service = FakeMobileAuthService()
+        let clock = MutableTestClock(Date(timeIntervalSince1970: 1_700_000_000))
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: InMemoryRefreshTokenStore(),
+            pendingLogoutStore: InMemoryPendingMobileLogoutStore(),
+            clock: { clock.now }
+        )
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+
+        #expect(try await coordinator.validAccessToken() == "access-synthetic")
+        clock.advance(by: 14 * 60)
+
+        async let first = coordinator.validAccessToken()
+        async let second = coordinator.validAccessToken()
+        let accessTokens = try await [first, second]
+
+        #expect(accessTokens == ["access-refreshed-synthetic", "access-refreshed-synthetic"])
+        #expect(await service.refreshCallCount() == 1)
+        #expect(await service.refreshTokensUsed() == ["refresh-synthetic"])
+    }
+
+    @Test func revokedRefreshOnAccessRenewalClearsLocalSession() async throws {
+        let service = FakeMobileAuthService(refreshError: .http(statusCode: 401, error: nil))
+        let activeStore = InMemoryRefreshTokenStore()
+        let clock = MutableTestClock(Date(timeIntervalSince1970: 1_700_000_000))
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: activeStore,
+            pendingLogoutStore: InMemoryPendingMobileLogoutStore(),
+            clock: { clock.now }
+        )
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        clock.advance(by: 14 * 60)
+
+        do {
+            _ = try await coordinator.validAccessToken()
+            Issue.record("A revoked refresh token must not renew the access token")
+        } catch let error as AuthenticationError {
+            #expect(error == .sessionExpired)
+        }
+        #expect(try activeStore.read() == nil)
+        #expect(await coordinator.currentUser() == nil)
+    }
+
+    @Test func accessTokenDurationParsesDocumentedServerUnits() {
+        #expect(MobileAccessTokenDuration.parse("15m") == 900)
+        #expect(MobileAccessTokenDuration.parse("0.5 sec") == nil)
+        #expect(MobileAccessTokenDuration.parse("1.5 sec") == nil)
+        #expect(MobileAccessTokenDuration.parse("0.5 year") == 15_778_800)
+        #expect(MobileAccessTokenDuration.parse(".5 sec") == nil)
+        #expect(MobileAccessTokenDuration.parse("2 days") == 172_800)
+        #expect(MobileAccessTokenDuration.parse("forever") == nil)
+        #expect(MobileAccessTokenDuration.parse("15m2s") == nil)
+        #expect(MobileAccessTokenDuration.parse("9007199254740992 sec") == nil)
+    }
+
+    @Test func pendingLogoutQueueExpiresAndCapsEntries() throws {
+        let store = KeychainPendingMobileLogoutStore(service: "com.wokant.LuminoStudy.tests.\(UUID().uuidString)")
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let id = try store.enqueue(refreshToken: "refresh-expiring-synthetic", now: now)
+        #expect(try store.pending(now: now).map(\.id) == [id])
+        #expect(try store.pending(now: now.addingTimeInterval(24 * 60 * 60)).isEmpty)
+
+        for index in 0..<KeychainPendingMobileLogoutStore.maximumEntries {
+            try store.enqueue(refreshToken: "refresh-cap-\(index)-synthetic", now: now)
+        }
+        #expect(throws: PendingMobileLogoutQueueError.capacityReached) {
+            try store.enqueue(refreshToken: "refresh-over-capacity-synthetic", now: now)
+        }
+        _ = try store.pending(now: now.addingTimeInterval(24 * 60 * 60))
     }
 
     @Test func logoutAllIsExplicitlyNoContentAndDoesNotNeedRefreshBody() async throws {
         let service = FakeMobileAuthService()
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
         _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
 
         try await coordinator.logoutAll()
@@ -287,7 +479,7 @@ struct SessionCoordinatorTests {
     @Test func logoutAllFallsBackToInMemoryAccessTokenWhenRefreshFails() async throws {
         let service = FakeMobileAuthService(refreshError: HTTPClientError.timedOut)
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
         _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
 
         try await coordinator.logoutAll()
@@ -302,7 +494,7 @@ struct SessionCoordinatorTests {
     @Test func loginWaitsUntilLogoutAllRequestCompletes() async throws {
         let service = FakeMobileAuthService()
         let store = InMemoryRefreshTokenStore()
-        let coordinator = SessionCoordinator(service: service, tokenStore: store)
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
         _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
         await service.blockLogoutAllRequests()
 
@@ -320,6 +512,17 @@ struct SessionCoordinatorTests {
         #expect(snapshot.profile.email == "teacher@example.edu")
         #expect(await service.loginCallCount() == 2)
         #expect(await service.logoutAllCallCount() == 1)
+    }
+
+    private func makeCoordinator(
+        service: FakeMobileAuthService,
+        tokenStore: InMemoryRefreshTokenStore
+    ) -> SessionCoordinator {
+        SessionCoordinator(
+            service: service,
+            tokenStore: tokenStore,
+            pendingLogoutStore: InMemoryPendingMobileLogoutStore()
+        )
     }
 }
 
@@ -353,6 +556,78 @@ nonisolated final class InMemoryRefreshTokenStore: RefreshTokenStore, @unchecked
     }
 }
 
+nonisolated final class InMemoryPendingMobileLogoutStore: PendingMobileLogoutStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [PendingMobileLogout] = []
+
+    func pending(now: Date) throws -> [PendingMobileLogout] {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll { $0.expiresAt <= now }
+        return entries
+    }
+
+    func enqueue(refreshToken: String, now: Date) throws -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll { $0.expiresAt <= now }
+        if let entry = entries.first(where: { $0.refreshToken == refreshToken }) {
+            return entry.id
+        }
+        guard entries.count < KeychainPendingMobileLogoutStore.maximumEntries else {
+            throw PendingMobileLogoutQueueError.capacityReached
+        }
+        let id = UUID()
+        entries.append(PendingMobileLogout(
+            id: id,
+            refreshToken: refreshToken,
+            expiresAt: now.addingTimeInterval(KeychainPendingMobileLogoutStore.retention),
+            retryCount: 0,
+            nextAttemptAt: now
+        ))
+        return id
+    }
+
+    func recordFailure(id: UUID, now: Date) throws -> TimeInterval {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let index = entries.firstIndex(where: { $0.id == id && $0.expiresAt > now }) else {
+            throw PendingMobileLogoutQueueError.entryExpired
+        }
+        entries[index].retryCount += 1
+        let delay = min(300, pow(2, Double(min(entries[index].retryCount, 9))))
+        entries[index].nextAttemptAt = now.addingTimeInterval(delay)
+        return delay
+    }
+
+    func remove(id: UUID) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll { $0.id == id }
+    }
+}
+
+private final class MutableTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Date
+
+    init(_ value: Date) {
+        self.value = value
+    }
+
+    var now: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func advance(by interval: TimeInterval) {
+        lock.lock()
+        value.addTimeInterval(interval)
+        lock.unlock()
+    }
+}
+
 private actor AsyncSignal {
     private var signaled = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -376,10 +651,11 @@ private actor FakeMobileAuthService: MobileAuthService {
     private var loginCount = 0
     private var refreshCount = 0
     private var logoutAllCount = 0
-    private var logoutCount = 0
+    private var mobileLogoutCount = 0
     private var latestEmail: String?
     private var loginError: HTTPClientError?
     private var currentUserError: HTTPClientError?
+    private var mobileLogoutError: HTTPClientError?
     private let refreshError: HTTPClientError?
     private let refreshDelayNanoseconds: UInt64
     private let blockRefresh: Bool
@@ -391,7 +667,8 @@ private actor FakeMobileAuthService: MobileAuthService {
     private var loginStartWaiters: [CheckedContinuation<Void, Never>] = []
     private var logoutAllWaiter: CheckedContinuation<Void, Never>?
     private var logoutAllStartWaiters: [CheckedContinuation<Void, Never>] = []
-    private var logoutTokens: (String, String)?
+    private var mobileLogoutTokens: [String] = []
+    private var refreshTokens: [String] = []
     private var logoutAllAccessToken: String?
     private var userResponse: AuthMeResponseDTO
     private var userStatus = "ACTIVE"
@@ -399,12 +676,14 @@ private actor FakeMobileAuthService: MobileAuthService {
     init(
         loginError: HTTPClientError? = nil,
         refreshError: HTTPClientError? = nil,
+        mobileLogoutError: HTTPClientError? = nil,
         refreshDelayNanoseconds: UInt64 = 0,
         blockRefresh: Bool = false,
         blockLogin: Bool = false
     ) {
         self.loginError = loginError
         self.refreshError = refreshError
+        self.mobileLogoutError = mobileLogoutError
         self.refreshDelayNanoseconds = refreshDelayNanoseconds
         self.blockRefresh = blockRefresh
         self.blockLogin = blockLogin
@@ -442,13 +721,14 @@ private actor FakeMobileAuthService: MobileAuthService {
         return MobileLoginResponseDTO(
             accessToken: "access-synthetic",
             refreshToken: "refresh-synthetic",
-            expiresIn: "900s",
+            expiresIn: "15m",
             sessionScope: .mobile
         )
     }
 
     func refresh(refreshToken: String) async throws -> RefreshResponseDTO {
         refreshCount += 1
+        refreshTokens.append(refreshToken)
         refreshStartWaiters.forEach { $0.resume() }
         refreshStartWaiters.removeAll()
 
@@ -465,7 +745,7 @@ private actor FakeMobileAuthService: MobileAuthService {
         return RefreshResponseDTO(
             accessToken: "access-refreshed-synthetic",
             refreshToken: "refresh-rotated-synthetic",
-            expiresIn: "900s",
+            expiresIn: "15m",
             sessionId: "123e4567-e89b-12d3-a456-426614174000",
             sessionScope: .mobile
         )
@@ -473,13 +753,14 @@ private actor FakeMobileAuthService: MobileAuthService {
 
     func currentUser(accessToken: String) async throws -> AuthMeResponseDTO {
         if let currentUserError { throw currentUserError }
-        guard let latestEmail else { return userResponse }
-        return Self.userResponse(email: latestEmail, roles: userResponse.userRoles, status: userStatus)
+        let email = latestEmail ?? "student@example.edu"
+        return Self.userResponse(email: email, roles: userResponse.userRoles, status: userStatus)
     }
 
-    func logout(accessToken: String, refreshToken: String) async throws {
-        logoutCount += 1
-        logoutTokens = (accessToken, refreshToken)
+    func mobileLogout(refreshToken: String) async throws {
+        mobileLogoutCount += 1
+        mobileLogoutTokens.append(refreshToken)
+        if let mobileLogoutError { throw mobileLogoutError }
     }
 
     func logoutAll(accessToken: String) async throws {
@@ -497,15 +778,16 @@ private actor FakeMobileAuthService: MobileAuthService {
     func loginCallCount() -> Int { loginCount }
     func refreshCallCount() -> Int { refreshCount }
     func logoutAllCallCount() -> Int { logoutAllCount }
-    func logoutCallCount() -> Int { logoutCount }
+    func mobileLogoutCallCount() -> Int { mobileLogoutCount }
     func lastLoginEmail() -> String? { latestEmail }
-    func lastLogoutAccessToken() -> String? { logoutTokens?.0 }
-    func lastLogoutRefreshToken() -> String? { logoutTokens?.1 }
+    func lastMobileLogoutRefreshToken() -> String? { mobileLogoutTokens.last }
     func lastLogoutAllAccessToken() -> String? { logoutAllAccessToken }
+    func refreshTokensUsed() -> [String] { refreshTokens }
 
     func setLoginError(_ error: HTTPClientError?) { loginError = error }
     func setCurrentUserError(_ error: HTTPClientError?) { currentUserError = error }
     func setCurrentUserStatus(_ status: String) { userStatus = status }
+    func setMobileLogoutError(_ error: HTTPClientError?) { mobileLogoutError = error }
 
     func blockLogoutAllRequests() {
         blockLogoutAll = true

@@ -5,7 +5,7 @@
 	<key>LUMINO_API_ENVIRONMENT</key>
 	<string>development</string>
 	<key>LUMINO_API_BASE_URL</key>
-	<string>http://127.0.0.1:3212/api/v1</string>
+	<string>http://127.0.0.1:3213/api/v1</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

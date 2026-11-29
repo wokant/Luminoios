@@ -66,7 +66,7 @@ nonisolated struct APIConfiguration: Sendable {
            !configuredBaseURL.contains("$(") {
             baseURLString = configuredBaseURL
         } else if environment == .development {
-            baseURLString = "http://127.0.0.1:3212/api/v1"
+            baseURLString = "http://127.0.0.1:3213/api/v1"
         } else {
             throw ConfigurationError.missingBaseURL
         }

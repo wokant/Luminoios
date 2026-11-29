@@ -1,6 +1,8 @@
 import Foundation
 
 enum MobileAppDependencies {
+    private static var pendingLogoutConnectivityMonitor: PendingMobileLogoutConnectivityMonitor?
+
     static func makeAuthenticationRepository(
         configuration: APIConfiguration? = nil,
         tokenStore: any RefreshTokenStore = KeychainRefreshTokenStore(),
@@ -9,6 +11,17 @@ enum MobileAppDependencies {
         let resolvedConfiguration = try configuration ?? APIConfiguration.load()
         let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
         let service = MobileAuthRemoteService(httpClient: httpClient)
-        return SessionCoordinator(service: service, tokenStore: tokenStore)
+        let coordinator = SessionCoordinator(
+            service: service,
+            tokenStore: tokenStore,
+            pendingLogoutStore: KeychainPendingMobileLogoutStore()
+        )
+        let monitor = PendingMobileLogoutConnectivityMonitor {
+            Task { await coordinator.retryPendingMobileLogouts() }
+        }
+        pendingLogoutConnectivityMonitor = monitor
+        monitor.start()
+        Task { await coordinator.retryPendingMobileLogouts() }
+        return coordinator
     }
 }

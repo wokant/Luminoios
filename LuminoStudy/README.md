@@ -11,9 +11,9 @@ Base nativa inicial en Swift 6 y SwiftUI. El despliegue mínimo es iOS 17.
 - `Features/Startup/` y `Features/Login/`: vistas SwiftUI y ViewModel de Login.
 - `DesignSystem/`: tokens de color y logo vectorial original con variantes claro/oscuro.
 
-El login usa los contratos móviles de LuminoWeb para `POST /auth/mobile/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all` y `GET /auth/me`. El refresh token se conserva en Keychain con protección del dispositivo; el access token vive solo en memoria. Los roles permitidos son `STUDENT`, `GUARDIAN` y `TEACHER`, validados también por el backend. No hay credenciales sintéticas de producto; el fixture de UI tests se activa únicamente en builds Debug.
+El login usa los contratos móviles de LuminoWeb para `POST /auth/mobile/login`, `POST /auth/refresh`, `POST /auth/mobile/logout`, `POST /auth/logout-all` y `GET /auth/me`. El refresh token activo se conserva en Keychain; los refresh tokens pendientes de revocación usan una cola Keychain separada y con vencimiento. El access token vive solo en memoria y se renueva antes de expirar usando `expiresIn` del servidor. Los roles permitidos son `STUDENT`, `GUARDIAN` y `TEACHER`, validados también por el backend. No hay credenciales sintéticas de producto; el fixture de UI tests se activa únicamente en builds Debug.
 
-Development apunta al servicio local `http://127.0.0.1:3212/api/v1` y habilita exclusivamente la excepción ATS local. Staging y Production no permiten HTTP. El backend estaba fuera de línea durante MOB.1.2, así que el login real y las pruebas de integración contra servidor quedaron pendientes. La renovación de sesión antes de nuevas operaciones protegidas debe cerrarse con la semántica exacta de `expiresIn` antes de añadir esos endpoints.
+Development apunta al runtime sintético local PR #84 `http://127.0.0.1:3213/api/v1` y habilita exclusivamente la excepción ATS local. Staging y Production no permiten HTTP. Las credenciales de las pruebas locales se guardan fuera del repositorio en un archivo con permisos restringidos; nunca se deben copiar ni registrar en logs.
 
 ## Ejecutar
 

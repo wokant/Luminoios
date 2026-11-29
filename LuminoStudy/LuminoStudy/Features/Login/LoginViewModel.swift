@@ -60,6 +60,8 @@ final class LoginViewModel: ObservableObject {
     }
 
     func logout() async {
+        authenticatedUser = nil
+        password = ""
         isSubmitting = true
         defer { isSubmitting = false }
         do {
@@ -67,6 +69,11 @@ final class LoginViewModel: ObservableObject {
             authenticatedUser = nil
             password = ""
             statusMessage = "La sesión se cerró en este dispositivo."
+            statusIsError = false
+        } catch AuthenticationError.logoutRevocationPending {
+            authenticatedUser = nil
+            password = ""
+            statusMessage = AuthenticationError.logoutRevocationPending.localizedDescription
             statusIsError = false
         } catch let error as AuthenticationError {
             authenticatedUser = nil

@@ -37,8 +37,15 @@ nonisolated protocol AuthenticationRepository: Sendable {
     func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot
     func restoreSession() async throws -> AuthenticatedUserSnapshot?
     func currentUser() async -> AuthenticatedUserSnapshot?
+    func validAccessToken() async throws -> String
     func logout() async throws
     func logoutAll() async throws
+}
+
+extension AuthenticationRepository {
+    func validAccessToken() async throws -> String {
+        throw AuthenticationError.noActiveSession
+    }
 }
 
 nonisolated enum AuthenticationError: Error, LocalizedError, Equatable, Sendable {
@@ -56,6 +63,7 @@ nonisolated enum AuthenticationError: Error, LocalizedError, Equatable, Sendable
     case noActiveSession
     case secureStorage
     case cancelled
+    case logoutRevocationPending
 
     var errorDescription: String? {
         switch self {
@@ -85,6 +93,8 @@ nonisolated enum AuthenticationError: Error, LocalizedError, Equatable, Sendable
             "No fue posible proteger la sesión en este dispositivo."
         case .cancelled:
             "La solicitud fue cancelada."
+        case .logoutRevocationPending:
+            "La sesión se cerró en este dispositivo. La revocación pendiente se reintentará al recuperar conexión."
         }
     }
 }

@@ -3,6 +3,7 @@ import Testing
 @testable import LuminoStudy
 
 @MainActor
+@Suite(.serialized)
 struct HTTPClientTests {
     @Test func urlSessionClientBuildsJSONBearerRequestAndDecodesMobileLogin() async throws {
         StubURLProtocol.setResponse(
@@ -17,7 +18,7 @@ struct HTTPClientTests {
         )
 
         let request = try #require(StubURLProtocol.lastRequest())
-        #expect(request.url?.absoluteString == "http://127.0.0.1:3212/api/v1/auth/mobile/login")
+        #expect(request.url?.absoluteString == "http://127.0.0.1:3213/api/v1/auth/mobile/login")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
@@ -41,6 +42,19 @@ struct HTTPClientTests {
         let request = try #require(StubURLProtocol.lastRequest())
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer access-synthetic")
         #expect(StubURLProtocol.lastRequestBody() == requestBody)
+    }
+
+    @Test func mobileLogoutUsesRefreshBodyAndNeverRequiresBearer() async throws {
+        StubURLProtocol.setResponse(statusCode: 204, body: "")
+        let service = MobileAuthRemoteService(httpClient: makeClient())
+
+        try await service.mobileLogout(refreshToken: "refresh-synthetic")
+
+        let request = try #require(StubURLProtocol.lastRequest())
+        #expect(request.url?.path == "/api/v1/auth/mobile/logout")
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(StubURLProtocol.lastRequestBody() == Data(#"{"refreshToken":"refresh-synthetic"}"#.utf8))
     }
 
     @Test func errorEnvelopeSupportsStringArrayAndObjectMessages() async throws {
@@ -71,7 +85,7 @@ struct HTTPClientTests {
     }
 
     @Test func releaseAndStagingRejectPlainHTTPWhileDevelopmentAllowsLoopbackOnly() throws {
-        let localHTTP = try #require(URL(string: "http://127.0.0.1:3212/api/v1"))
+        let localHTTP = try #require(URL(string: "http://127.0.0.1:3213/api/v1"))
         _ = try APIConfiguration(environment: .development, baseURL: localHTTP)
 
         let remoteHTTP = try #require(URL(string: "http://example.com/api/v1"))
@@ -93,7 +107,7 @@ struct HTTPClientTests {
         )
 
         #expect(configuration.environment == .development)
-        #expect(configuration.baseURL.absoluteString == "http://127.0.0.1:3212/api/v1")
+        #expect(configuration.baseURL.absoluteString == "http://127.0.0.1:3213/api/v1")
         #expect(configuration.requestTimeout == 20)
         #expect(configuration.resourceTimeout == 45)
     }
@@ -101,7 +115,7 @@ struct HTTPClientTests {
     private func makeClient() -> URLSessionHTTPClient {
         let configuration = try! APIConfiguration(
             environment: .development,
-            baseURL: URL(string: "http://127.0.0.1:3212/api/v1")!
+            baseURL: URL(string: "http://127.0.0.1:3213/api/v1")!
         )
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         sessionConfiguration.protocolClasses = [StubURLProtocol.self]

@@ -4,7 +4,7 @@ nonisolated protocol MobileAuthService: Sendable {
     func login(_ credentials: LoginCredentials) async throws -> MobileLoginResponseDTO
     func refresh(refreshToken: String) async throws -> RefreshResponseDTO
     func currentUser(accessToken: String) async throws -> AuthMeResponseDTO
-    func logout(accessToken: String, refreshToken: String) async throws
+    func mobileLogout(refreshToken: String) async throws
     func logoutAll(accessToken: String) async throws
 }
 
@@ -38,14 +38,13 @@ nonisolated struct MobileAuthRemoteService: MobileAuthService {
         )
     }
 
-    func logout(accessToken: String, refreshToken: String) async throws {
+    func mobileLogout(refreshToken: String) async throws {
         let body = RefreshRequestDTO(refreshToken: refreshToken)
         try await httpClient.send(
             APIRequest(
-                path: "auth/logout",
+                path: "auth/mobile/logout",
                 method: .post,
-                body: try encode(body),
-                bearerToken: accessToken
+                body: try encode(body)
             )
         )
     }
