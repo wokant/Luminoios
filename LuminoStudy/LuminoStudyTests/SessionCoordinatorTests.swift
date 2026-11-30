@@ -141,6 +141,67 @@ struct SessionCoordinatorTests {
         }
     }
 
+    @Test func contextRevalidationQueriesAuthMeAndPreservesSessionOnForbiddenResponse() async throws {
+        let service = FakeMobileAuthService()
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        _ = try await coordinator.login(
+            LoginCredentials(email: "student@example.edu", password: "synthetic-password")
+        )
+        await service.setCurrentUserError(.http(statusCode: 403, error: nil))
+
+        do {
+            _ = try await coordinator.revalidateAuthorizedContext()
+            Issue.record("Expected the backend to deny the stale context")
+        } catch let error as AuthenticationError {
+            #expect(error == .contextNotAuthorized)
+        }
+
+        #expect(await coordinator.currentUser() != nil)
+        #expect(try store.read() == "refresh-synthetic")
+    }
+
+    @Test func contextRevalidationClearsSessionAfterUnauthorizedAuthMeResponse() async throws {
+        let service = FakeMobileAuthService()
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        _ = try await coordinator.login(
+            LoginCredentials(email: "student@example.edu", password: "synthetic-password")
+        )
+        await service.setCurrentUserError(.http(statusCode: 401, error: nil))
+
+        do {
+            _ = try await coordinator.revalidateAuthorizedContext()
+            Issue.record("Expected the expired session to be rejected")
+        } catch let error as AuthenticationError {
+            #expect(error == .sessionExpired)
+        }
+
+        #expect(await coordinator.currentUser() == nil)
+        #expect(try store.read() == nil)
+    }
+
+    @Test func contextRevalidationRevokesSessionWhenProfileIsInactive() async throws {
+        let service = FakeMobileAuthService()
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        _ = try await coordinator.login(
+            LoginCredentials(email: "student@example.edu", password: "synthetic-password")
+        )
+        await service.setCurrentUserStatus("INACTIVE")
+
+        do {
+            _ = try await coordinator.revalidateAuthorizedContext()
+            Issue.record("Expected an inactive account to lose its session")
+        } catch let error as AuthenticationError {
+            #expect(error == .unauthorized)
+        }
+
+        #expect(await coordinator.currentUser() == nil)
+        #expect(try store.read() == nil)
+        #expect(await service.mobileLogoutCallCount() == 1)
+    }
+
     @Test func concurrentRestoreRequestsShareOneRefreshAndPersistRotatedToken() async throws {
         let service = FakeMobileAuthService(refreshDelayNanoseconds: 80_000_000)
         let store = InMemoryRefreshTokenStore(token: "refresh-old-synthetic")

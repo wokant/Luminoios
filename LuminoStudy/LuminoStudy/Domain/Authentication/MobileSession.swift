@@ -37,12 +37,17 @@ nonisolated protocol AuthenticationRepository: Sendable {
     func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot
     func restoreSession() async throws -> AuthenticatedUserSnapshot?
     func currentUser() async -> AuthenticatedUserSnapshot?
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot
     func validAccessToken() async throws -> String
     func logout() async throws
     func logoutAll() async throws
 }
 
 extension AuthenticationRepository {
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot {
+        throw AuthenticationError.noActiveSession
+    }
+
     func validAccessToken() async throws -> String {
         throw AuthenticationError.noActiveSession
     }
@@ -58,6 +63,7 @@ nonisolated enum AuthenticationError: Error, LocalizedError, Equatable, Sendable
     case timedOut
     case malformedResponse
     case invalidSessionScope
+    case contextNotAuthorized
     case sessionExpired
     case sessionSuperseded
     case noActiveSession
@@ -85,6 +91,8 @@ nonisolated enum AuthenticationError: Error, LocalizedError, Equatable, Sendable
             "Recibimos una respuesta no válida del servicio."
         case .invalidSessionScope:
             "La sesión recibida no tiene el alcance móvil permitido."
+        case .contextNotAuthorized:
+            "Tu institución o perfil ya no está autorizado. Selecciona una opción vigente o vuelve a intentarlo."
         case .sessionSuperseded:
             "La sesión cambió mientras se procesaba la solicitud. Vuelve a intentarlo."
         case .noActiveSession:

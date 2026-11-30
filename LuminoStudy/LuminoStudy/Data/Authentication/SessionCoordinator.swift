@@ -204,6 +204,66 @@ actor SessionCoordinator: AuthenticationRepository {
         userSnapshot
     }
 
+    /// Refreshes the authenticated profile from `/auth/me` before a local
+    /// institution or role selection is committed. The backend remains the
+    /// authority; this method never treats a locally selected context as access.
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot {
+        await waitForLogoutBarrier()
+        guard let existingSnapshot = userSnapshot else {
+            throw AuthenticationError.noActiveSession
+        }
+
+        let operationGeneration = generation
+        let bearerToken = try await validAccessToken()
+        try ensureCurrent(operationGeneration)
+
+        let response: AuthMeResponseDTO
+        do {
+            response = try await service.currentUser(accessToken: bearerToken)
+        } catch let error as HTTPClientError {
+            if isUnauthorized(error), operationGeneration == generation {
+                guard clearSession(incrementGeneration: true) else {
+                    throw AuthenticationError.secureStorage
+                }
+                throw AuthenticationError.sessionExpired
+            }
+            if case .http(statusCode: 403, error: _) = error {
+                throw AuthenticationError.contextNotAuthorized
+            }
+            throw error.authenticationError()
+        } catch is CancellationError {
+            throw AuthenticationError.cancelled
+        } catch {
+            throw AuthenticationError.networkUnavailable
+        }
+
+        try ensureCurrent(operationGeneration)
+        do {
+            let refreshedSnapshot = try response.makeSnapshot(expiresIn: existingSnapshot.expiresIn)
+            try ensureCurrent(operationGeneration)
+            userSnapshot = refreshedSnapshot
+            return refreshedSnapshot
+        } catch let error as AuthenticationError {
+            if (error == .invalidSessionScope || error == .unauthorized), operationGeneration == generation {
+                let storedRefreshToken: String?
+                do {
+                    storedRefreshToken = try tokenStore.read()
+                } catch {
+                    storedRefreshToken = nil
+                }
+                if let storedRefreshToken {
+                    try await discardRejectedSession(
+                        refreshToken: storedRefreshToken,
+                        expectedGeneration: operationGeneration
+                    )
+                } else if !clearSession(incrementGeneration: true) {
+                    throw AuthenticationError.secureStorage
+                }
+            }
+            throw error
+        }
+    }
+
     func validAccessToken() async throws -> String {
         try Task.checkCancellation()
         guard let accessToken else {

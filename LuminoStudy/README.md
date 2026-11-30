@@ -17,6 +17,6 @@ Development apunta al runtime sintético local PR #84 `http://127.0.0.1:3213/api
 
 ## Ejecutar
 
-Abre `LuminoStudy.xcodeproj`, selecciona el scheme `LuminoStudy` y ejecuta en un simulador iOS 17 o posterior. El arranque muestra Splash y después Login. Para revisar Splash estáticamente, añade `--lumino-hold-splash` a los argumentos de lanzamiento.
+Abre `LuminoStudy.xcodeproj`, selecciona el scheme `LuminoStudy` y ejecuta en un dispositivo virtual iOS 17 o posterior administrado desde **Device Hub** (Xcode > Open Developer Tool > Device Hub). En Xcode 27, Device Hub es la herramienta de Apple para administrar y ejecutar apps en los dispositivos virtuales; no busques `Simulator.app` como instalación separada. Conserva los datos del dispositivo virtual y no reinstales Xcode ni descargues runtimes para resolver errores que solo aparezcan en un contexto restringido. El arranque muestra Splash y después Login. Para revisar Splash estáticamente, añade `--lumino-hold-splash` a los argumentos de lanzamiento.
 
-El informe central de MOB.1.2 registra contratos, configuración, limitaciones, validaciones y evidencia de Splash/Login en claro y oscuro. Las pruebas UI requieren un runtime iOS Simulator disponible.
+El informe central de MOB.1.2 registra contratos, configuración, limitaciones, validaciones y evidencia de Splash/Login en claro y oscuro. Las pruebas UI requieren un runtime iOS disponible en Device Hub.

@@ -1,25 +1,139 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var route: AppRoute = .splash
+    @Environment(\.colorScheme) private var colorScheme
+    @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
 
     init(authenticationRepository override: (any AuthenticationRepository)? = nil) {
         let repository: any AuthenticationRepository
+        let contextPreferenceStore: any PortalContextPreferenceStore
         if let override {
             repository = override
+            contextPreferenceStore = UserDefaultsPortalContextPreferenceStore()
         } else {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-test-auth-fixture") {
                 repository = UITestAuthenticationRepository()
+                let suiteName = "com.wokant.LuminoStudy.uitest.\(UUID().uuidString)"
+                contextPreferenceStore = UserDefaultsPortalContextPreferenceStore(
+                    defaults: UserDefaults(suiteName: suiteName)!
+                )
             } else {
                 repository = Self.makeDefaultRepository()
+                contextPreferenceStore = UserDefaultsPortalContextPreferenceStore()
             }
             #else
             repository = Self.makeDefaultRepository()
+            contextPreferenceStore = UserDefaultsPortalContextPreferenceStore()
             #endif
         }
-        _loginViewModel = StateObject(wrappedValue: LoginViewModel(repository: repository))
+
+        let appRouter = AppRouter(
+            authenticationRepository: repository,
+            preferenceStore: contextPreferenceStore
+        )
+        let login = LoginViewModel(repository: repository) { [weak appRouter] snapshot in
+            appRouter?.authenticationDidChange(snapshot)
+        }
+        appRouter.onLogoutRequested = { [weak login, weak appRouter] in
+            Task { @MainActor in
+                await login?.logout()
+                guard let login, login.statusIsError else { return }
+                appRouter?.sessionEndingFailed(
+                    message: "No se pudo guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre.",
+                    action: .logout
+                )
+            }
+        }
+        appRouter.onLogoutAllRequested = { [weak login, weak appRouter] in
+            Task { @MainActor in
+                await login?.logoutAll()
+                guard let login, login.statusIsError else { return }
+                appRouter?.sessionEndingFailed(
+                    message: "No se pudo cerrar todas las sesiones. Tu sesión actual sigue activa; reintenta.",
+                    action: .logoutAll
+                )
+            }
+        }
+        appRouter.onSessionExpired = { [weak login] in
+            login?.resetAfterSessionExpiration()
+        }
+        _router = StateObject(wrappedValue: appRouter)
+        _loginViewModel = StateObject(wrappedValue: login)
+    }
+
+    var body: some View {
+        Group {
+            switch router.route {
+            case .splash:
+                SplashView()
+                    .task {
+                        guard !ProcessInfo.processInfo.arguments.contains("--lumino-hold-splash") else { return }
+                        try? await Task.sleep(for: .milliseconds(850))
+                        await loginViewModel.restoreSession()
+                        if router.route == .splash {
+                            router.showLogin()
+                        }
+                    }
+            case .login:
+                LoginView(viewModel: loginViewModel)
+            case .verifyingContext:
+                verifyingContextView
+            case .institutionSelection:
+                NavigationStack {
+                    InstitutionSelectionView(router: router)
+                }
+            case .roleSelection:
+                NavigationStack {
+                    RoleSelectionView(router: router)
+                }
+            case .noAuthorizedContext:
+                NavigationStack {
+                    NoAuthorizedContextView(router: router)
+                }
+            case .contextError:
+                NavigationStack {
+                    ContextErrorView(router: router)
+                }
+            case .closingSession:
+                closingSessionView
+            case .portal:
+                PortalShellView(router: router)
+            }
+        }
+        .tint(LuminoColors.academicInteraction)
+        .animation(.easeInOut(duration: 0.2), value: router.route)
+    }
+
+    private var verifyingContextView: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .tint(LuminoColors.loadingIndicator(for: colorScheme))
+                .accessibilityLabel("Verificando institución y perfil")
+            Text("Verificando tu contexto")
+                .font(.headline)
+                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .accessibilityIdentifier("verifyingContextScreen")
+    }
+
+    private var closingSessionView: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .tint(LuminoColors.loadingIndicator(for: colorScheme))
+                .accessibilityLabel("Cerrando sesión")
+            Text("Cerrando sesión de forma segura")
+                .font(.headline)
+                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .accessibilityIdentifier("closingSessionScreen")
     }
 
     private static func makeDefaultRepository() -> any AuthenticationRepository {
@@ -28,25 +142,6 @@ struct ContentView: View {
         } catch {
             return UnconfiguredAuthenticationRepository()
         }
-    }
-
-    var body: some View {
-        Group {
-            switch route {
-            case .splash:
-                SplashView()
-                    .task {
-                        guard !ProcessInfo.processInfo.arguments.contains("--lumino-hold-splash") else { return }
-                        try? await Task.sleep(for: .milliseconds(850))
-                        await loginViewModel.restoreSession()
-                        route = .login
-                    }
-            case .login:
-                LoginView(viewModel: loginViewModel)
-            }
-        }
-        .tint(LuminoColors.academicInteraction)
-        .animation(.easeInOut(duration: 0.2), value: route)
     }
 }
 
@@ -62,7 +157,12 @@ actor UnconfiguredAuthenticationRepository: AuthenticationRepository {
     func restoreSession() async throws -> AuthenticatedUserSnapshot? {
         throw AuthenticationError.networkUnavailable
     }
+
     func currentUser() async -> AuthenticatedUserSnapshot? { nil }
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot {
+        throw AuthenticationError.networkUnavailable
+    }
+    func validAccessToken() async throws -> String { throw AuthenticationError.noActiveSession }
     func logout() async throws { }
     func logoutAll() async throws { }
 }
@@ -70,40 +170,91 @@ actor UnconfiguredAuthenticationRepository: AuthenticationRepository {
 #if DEBUG
 private actor UITestAuthenticationRepository: AuthenticationRepository {
     private var user: AuthenticatedUserSnapshot?
+    private var activeScenario = "single"
 
     func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot {
-        try? await Task.sleep(for: .milliseconds(500))
-        guard credentials.normalizedEmail != "invalid@demo.lumino", credentials.password.count >= 12 else {
+        try? await Task.sleep(for: .milliseconds(350))
+        guard credentials.normalizedEmail != "invalid@demo.lumino",
+              credentials.password.count >= 12 else {
             throw AuthenticationError.invalidCredentials
         }
-        let school = MobileSchool(
-            id: "00000000-0000-0000-0000-000000000001",
-            name: "Institución sintética",
-            isActive: true
-        )
-        let membership = MobileMembership(schoolId: school.id, status: "ACTIVE", school: school)
-        let role = MobileRoleAssignment(role: .teacher, schoolId: school.id)
-        let profile = MobileUserProfile(
-            id: "00000000-0000-0000-0000-000000000002",
-            email: credentials.normalizedEmail,
-            firstName: "Cuenta",
-            lastName: "Sintética",
-            phone: nil,
-            status: "ACTIVE"
-        )
-        let snapshot = AuthenticatedUserSnapshot(
-            profile: profile,
-            memberships: [membership],
-            roles: [role],
-            expiresIn: "fixture"
-        )
+        activeScenario = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--ui-test-context-") })?
+            .replacingOccurrences(of: "--ui-test-context-", with: "") ?? "single"
+        let snapshot = makeSnapshot(scenario: activeScenario, email: credentials.normalizedEmail)
         user = snapshot
         return snapshot
     }
 
     func restoreSession() async throws -> AuthenticatedUserSnapshot? { user }
     func currentUser() async -> AuthenticatedUserSnapshot? { user }
-    func logout() async throws { user = nil }
+
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot {
+        guard let user else { throw AuthenticationError.sessionExpired }
+        return user
+    }
+
+    func validAccessToken() async throws -> String {
+        guard user != nil else { throw AuthenticationError.noActiveSession }
+        return "fixture-access-token"
+    }
+
+    func logout() async throws {
+        if activeScenario == "logout-storage-failure" {
+            throw AuthenticationError.secureStorage
+        }
+        user = nil
+    }
     func logoutAll() async throws { user = nil }
+
+    private func makeSnapshot(scenario: String, email: String) -> AuthenticatedUserSnapshot {
+        let profile = MobileUserProfile(
+            id: "00000000-0000-0000-0000-000000000002",
+            email: email,
+            firstName: "Cuenta",
+            lastName: "Sintética",
+            phone: nil,
+            status: "ACTIVE"
+        )
+        let firstSchool = MobileSchool(
+            id: "00000000-0000-0000-0000-000000000001",
+            name: "Institución sintética norte",
+            isActive: scenario != "suspended"
+        )
+        let secondSchool = MobileSchool(
+            id: "00000000-0000-0000-0000-000000000003",
+            name: "Institución sintética sur",
+            isActive: true
+        )
+        var memberships = [MobileMembership(schoolId: firstSchool.id, status: "ACTIVE", school: firstSchool)]
+        var roles = [MobileRoleAssignment(role: .teacher, schoolId: firstSchool.id)]
+
+        switch scenario {
+        case "student":
+            roles = [MobileRoleAssignment(role: .student, schoolId: firstSchool.id)]
+        case "guardian":
+            roles = [MobileRoleAssignment(role: .guardian, schoolId: firstSchool.id)]
+        case "multi-institution":
+            memberships.append(MobileMembership(schoolId: secondSchool.id, status: "ACTIVE", school: secondSchool))
+            roles.append(MobileRoleAssignment(role: .teacher, schoolId: secondSchool.id))
+        case "multi-role":
+            roles = [
+                MobileRoleAssignment(role: .student, schoolId: firstSchool.id),
+                MobileRoleAssignment(role: .teacher, schoolId: firstSchool.id)
+            ]
+        case "admin-only":
+            roles = []
+        case "suspended":
+            roles = []
+        default:
+            break
+        }
+
+        return AuthenticatedUserSnapshot(
+            profile: profile,
+            memberships: memberships,
+            roles: roles,
+            expiresIn: "fixture"
+        )
+    }
 }
 #endif

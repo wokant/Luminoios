@@ -1,0 +1,331 @@
+import SwiftUI
+
+struct InstitutionSelectionView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject var router: AppRouter
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                BrandLogoView()
+                    .frame(width: 88, height: 70)
+                    .accessibilityHidden(true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Selecciona tu institución")
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Solo aparecen las instituciones y perfiles que siguen vinculados a tu cuenta.")
+                        .font(.body)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(spacing: 12) {
+                    ForEach(router.availableInstitutions) { institution in
+                        Button {
+                            router.selectInstitution(institution.id)
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "building.2.crop.circle")
+                                    .font(.title3)
+                                    .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
+                                    .frame(width: 42, height: 42)
+                                    .background(LuminoColors.selectedSurface(for: colorScheme), in: Circle())
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(institution.school.name)
+                                        .font(.headline)
+                                        .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                                        .multilineTextAlignment(.leading)
+                                    Text(roleSummary(institution.roles))
+                                        .font(.subheadline)
+                                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(LuminoColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(LuminoColors.controlBorder(for: colorScheme), lineWidth: 1)
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Seleccionar institución: \(institution.school.name)")
+                        .accessibilityHint("Verifica de nuevo los perfiles disponibles en esta institución.")
+                        .accessibilityIdentifier("institutionOption-\(institution.id)")
+                    }
+                }
+
+                if let statusMessage = router.statusMessage {
+                    statusMessageView(statusMessage)
+                }
+
+                logoutButton
+            }
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .padding(24)
+        }
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .navigationBarBackButtonHidden(true)
+        .accessibilityIdentifier("institutionSelectionScreen")
+    }
+
+    private var logoutButton: some View {
+        Button(role: .destructive) {
+            router.logout()
+        } label: {
+            Label("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(LuminoColors.destructiveActionText(for: colorScheme))
+        .accessibilityIdentifier("contextLogoutButton")
+    }
+
+    private func statusMessageView(_ message: String) -> some View {
+        Label(message, systemImage: "info.circle")
+            .font(.footnote)
+            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("contextStatusMessage")
+    }
+
+    private func roleSummary(_ roles: [MobileRole]) -> String {
+        roles.map(\.displayName).joined(separator: " · ")
+    }
+}
+
+struct RoleSelectionView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject var router: AppRouter
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                BrandLogoView()
+                    .frame(width: 88, height: 70)
+                    .accessibilityHidden(true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Selecciona tu espacio")
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let school = router.selectedInstitution?.school.name {
+                        Text(school)
+                            .font(.headline)
+                            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("Solo puedes entrar con un perfil móvil autorizado.")
+                        .font(.body)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(spacing: 12) {
+                    ForEach(router.availableRoles, id: \.self) { role in
+                        Button {
+                            router.selectRole(role)
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: icon(for: role))
+                                    .font(.title3)
+                                    .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
+                                    .frame(width: 42, height: 42)
+                                    .background(LuminoColors.selectedSurface(for: colorScheme), in: Circle())
+                                    .accessibilityHidden(true)
+                                Text(role.displayName)
+                                    .font(.headline)
+                                    .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(LuminoColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(LuminoColors.controlBorder(for: colorScheme), lineWidth: 1)
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Abrir portal de \(role.displayName.lowercased())")
+                        .accessibilityHint("Verifica de nuevo que este perfil siga asignado.")
+                        .accessibilityIdentifier("roleOption-\(role.rawValue)")
+                    }
+                }
+
+                if let statusMessage = router.statusMessage {
+                    Label(statusMessage, systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("contextStatusMessage")
+                }
+
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        changeInstitutionButton
+                        Spacer(minLength: 8)
+                        logoutButton
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        changeInstitutionButton
+                            .frame(maxWidth: .infinity)
+                        logoutButton
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .padding(24)
+        }
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .navigationBarBackButtonHidden(true)
+        .accessibilityIdentifier("roleSelectionScreen")
+    }
+
+    private func icon(for role: MobileRole) -> String {
+        switch role {
+        case .student: "graduationcap"
+        case .guardian: "person.2"
+        case .teacher: "person.crop.rectangle.stack"
+        }
+    }
+
+    private var changeInstitutionButton: some View {
+        Button("Cambiar institución", systemImage: "building.2") {
+            router.showInstitutionSelection()
+        }
+        .buttonStyle(.bordered)
+        .tint(LuminoColors.secondaryActionText(for: colorScheme))
+        .accessibilityIdentifier("changeInstitutionButton")
+    }
+
+    private var logoutButton: some View {
+        Button(role: .destructive) {
+            router.logout()
+        } label: {
+            Text("Cerrar sesión")
+        }
+        .buttonStyle(.bordered)
+        .tint(LuminoColors.destructiveActionText(for: colorScheme))
+        .accessibilityIdentifier("contextLogoutButton")
+    }
+}
+
+struct NoAuthorizedContextView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject var router: AppRouter
+
+    var body: some View {
+        VStack(spacing: 18) {
+            BrandLogoView()
+                .frame(width: 88, height: 70)
+                .accessibilityHidden(true)
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+                .font(.system(size: 40))
+                .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
+                .accessibilityHidden(true)
+            Text("No hay un contexto disponible")
+                .font(.system(.title2, design: .rounded, weight: .bold))
+                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(router.statusMessage ?? "Tu cuenta no tiene una institución activa con un perfil móvil vigente.")
+                .font(.body)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("noContextMessage")
+            Button {
+                router.retryContextResolution()
+            } label: {
+                Label("Volver a verificar", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("retryContextButton")
+            Button("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                router.logout()
+            }
+            .buttonStyle(.bordered)
+            .tint(LuminoColors.destructiveActionText(for: colorScheme))
+            .accessibilityIdentifier("contextLogoutButton")
+        }
+        .frame(maxWidth: 460)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .navigationBarBackButtonHidden(true)
+        .accessibilityIdentifier("noAuthorizedContextScreen")
+    }
+}
+
+struct ContextErrorView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject var router: AppRouter
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 40))
+                .foregroundStyle(LuminoColors.dangerText)
+                .accessibilityHidden(true)
+            Text("No pudimos verificar tu contexto")
+                .font(.system(.title2, design: .rounded, weight: .bold))
+                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(router.statusMessage ?? AuthenticationError.networkUnavailable.localizedDescription)
+                .font(.body)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("contextErrorMessage")
+            Button {
+                router.retryContextResolution()
+            } label: {
+                Label("Reintentar", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("retryContextButton")
+            Button("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                router.logout()
+            }
+            .buttonStyle(.bordered)
+            .tint(LuminoColors.destructiveActionText(for: colorScheme))
+            .accessibilityIdentifier("contextLogoutButton")
+        }
+        .frame(maxWidth: 460)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .navigationBarBackButtonHidden(true)
+        .accessibilityIdentifier("contextErrorScreen")
+    }
+}

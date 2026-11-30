@@ -3,6 +3,7 @@ import Combine
 
 @MainActor
 final class LoginViewModel: ObservableObject {
+    typealias AuthenticationChangeHandler = @MainActor (AuthenticatedUserSnapshot?) -> Void
     @Published var email = ""
     @Published var password = ""
     @Published var isPasswordVisible = false
@@ -15,16 +16,22 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var authenticatedUser: AuthenticatedUserSnapshot?
 
     private let repository: any AuthenticationRepository
+    private let onAuthenticationChange: AuthenticationChangeHandler
 
-    init(repository: any AuthenticationRepository) {
+    init(
+        repository: any AuthenticationRepository,
+        onAuthenticationChange: @escaping AuthenticationChangeHandler = { _ in }
+    ) {
         self.repository = repository
+        self.onAuthenticationChange = onAuthenticationChange
     }
 
     func restoreSession() async {
         do {
             authenticatedUser = try await repository.restoreSession()
+            onAuthenticationChange(authenticatedUser)
             if authenticatedUser != nil {
-                statusMessage = "Sesión móvil restaurada. La navegación estará disponible en MOB.1.3."
+                statusMessage = "Sesión móvil restaurada."
                 statusIsError = false
             }
         } catch let error as AuthenticationError {
@@ -47,7 +54,8 @@ final class LoginViewModel: ObservableObject {
         defer { isSubmitting = false }
         do {
             authenticatedUser = try await repository.login(LoginCredentials(email: email, password: password))
-            statusMessage = "Sesión móvil activa. La navegación estará disponible en MOB.1.3."
+            onAuthenticationChange(authenticatedUser)
+            statusMessage = "Sesión móvil activa."
             statusIsError = false
             password = ""
         } catch let error as AuthenticationError {
@@ -60,29 +68,26 @@ final class LoginViewModel: ObservableObject {
     }
 
     func logout() async {
-        authenticatedUser = nil
         password = ""
         isSubmitting = true
         defer { isSubmitting = false }
         do {
             try await repository.logout()
-            authenticatedUser = nil
-            password = ""
+            setAuthenticatedUser(nil)
             statusMessage = "La sesión se cerró en este dispositivo."
             statusIsError = false
         } catch AuthenticationError.logoutRevocationPending {
-            authenticatedUser = nil
-            password = ""
+            setAuthenticatedUser(nil)
             statusMessage = AuthenticationError.logoutRevocationPending.localizedDescription
             statusIsError = false
         } catch let error as AuthenticationError {
-            authenticatedUser = nil
-            password = ""
+            let currentSession = await repository.currentUser()
+            setAuthenticatedUser(currentSession)
             statusMessage = error.localizedDescription
             statusIsError = true
         } catch {
-            authenticatedUser = nil
-            password = ""
+            let currentSession = await repository.currentUser()
+            setAuthenticatedUser(currentSession)
             statusMessage = AuthenticationError.networkUnavailable.localizedDescription
             statusIsError = true
         }
@@ -93,20 +98,29 @@ final class LoginViewModel: ObservableObject {
         defer { isSubmitting = false }
         do {
             try await repository.logoutAll()
-            authenticatedUser = nil
-            password = ""
+            setAuthenticatedUser(nil)
             statusMessage = "Se revocaron los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar."
             statusIsError = false
         } catch let error as AuthenticationError {
-            authenticatedUser = nil
-            password = ""
+            setAuthenticatedUser(await repository.currentUser())
             statusMessage = error.localizedDescription
             statusIsError = true
         } catch {
-            authenticatedUser = nil
-            password = ""
+            setAuthenticatedUser(await repository.currentUser())
             statusMessage = AuthenticationError.networkUnavailable.localizedDescription
             statusIsError = true
         }
+    }
+
+    func resetAfterSessionExpiration() {
+        setAuthenticatedUser(nil)
+        password = ""
+        statusMessage = AuthenticationError.sessionExpired.localizedDescription
+        statusIsError = true
+    }
+
+    private func setAuthenticatedUser(_ snapshot: AuthenticatedUserSnapshot?) {
+        authenticatedUser = snapshot
+        onAuthenticationChange(snapshot)
     }
 }

@@ -29,9 +29,9 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
-    func testSyntheticFixtureLoginShowsSessionWithoutNavigation() throws {
+    func testSyntheticFixtureLoginOpensSingleAuthorizedPortal() throws {
         let app = XCUIApplication()
-        launch(app)
+        launch(app, scenario: "student")
         XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 5))
 
         app.textFields["loginEmailField"].tap()
@@ -40,9 +40,10 @@ final class LuminoStudyUITests: XCTestCase {
         app.secureTextFields["loginPasswordField"].typeText("SyntheticPass123!")
         app.buttons["loginSubmitButton"].tap()
 
-        XCTAssertTrue(sessionPanel(in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].exists, "MOB.1.3 contiene la navegación posterior al login.")
-        XCTAssertTrue(app.buttons["logoutButton"].exists)
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Inicio"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Asignaturas"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Tareas"].exists)
     }
 
     @MainActor
@@ -128,11 +129,33 @@ final class LuminoStudyUITests: XCTestCase {
         let app = XCUIApplication()
         launch(app)
         signInToFixture(app)
-        XCTAssertTrue(app.buttons["logoutButton"].waitForExistence(timeout: 5))
-        app.buttons["logoutButton"].tap()
+        let contextMenu = app.buttons["portalContextMenu"]
+        XCTAssertTrue(contextMenu.waitForExistence(timeout: 5))
+        contextMenu.tap()
+        app.buttons["Cerrar sesión"].tap()
 
         XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "La sesión se cerró en este dispositivo")).firstMatch.exists)
+    }
+
+    @MainActor
+    func testLogoutStorageFailureKeepsPortalVisibleWithRetryAction() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "logout-storage-failure")
+        signInToFixture(app)
+        let contextMenu = app.buttons["portalContextMenu"]
+        XCTAssertTrue(contextMenu.waitForExistence(timeout: 5))
+        contextMenu.tap()
+        app.buttons["Cerrar sesión"].tap()
+
+        let failureBanner = app.otherElements["logoutFailureBanner"]
+        XCTAssertTrue(failureBanner.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["logoutFailureMessage"].label.contains("Tu sesión sigue activa"))
+        XCTAssertTrue(app.buttons["retryLogoutFailureButton"].exists)
+        XCTAssertTrue(app.buttons["portalContextMenu"].exists)
+        app.buttons["dismissLogoutFailureButton"].tap()
+        XCTAssertFalse(failureBanner.exists)
+        XCTAssertTrue(app.buttons["portalContextMenu"].exists)
     }
 
     @MainActor
@@ -140,13 +163,198 @@ final class LuminoStudyUITests: XCTestCase {
         let app = XCUIApplication()
         launch(app)
         signInToFixture(app)
-        XCTAssertTrue(app.buttons["logoutAllButton"].waitForExistence(timeout: 5))
-        app.buttons["logoutAllButton"].tap()
-        XCTAssertTrue(app.buttons["Cerrar todas las sesiones"].waitForExistence(timeout: 2))
-        app.buttons.matching(identifier: "Cerrar todas las sesiones").element(boundBy: 1).tap()
+        let contextMenu = app.buttons["portalContextMenu"]
+        XCTAssertTrue(contextMenu.waitForExistence(timeout: 5))
+        contextMenu.tap()
+        app.buttons["Cerrar todas las sesiones"].tap()
+        XCTAssertTrue(app.alerts["Cerrar todas las sesiones"].waitForExistence(timeout: 2))
+        app.alerts.buttons.matching(identifier: "confirmLogoutAllButton").firstMatch.tap()
 
         XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Los tokens de acceso vigentes pueden continuar hasta expirar")).firstMatch.exists)
+    }
+
+    @MainActor
+    func testMultipleInstitutionsRequireSelectionAndRevalidation() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "multi-institution")
+        signInToFixture(app)
+
+        XCTAssertTrue(app.scrollViews["institutionSelectionScreen"].waitForExistence(timeout: 5))
+        let schoolOption = app.buttons["institutionOption-00000000-0000-0000-0000-000000000003"]
+        XCTAssertTrue(schoolOption.exists)
+        XCTAssertTrue(schoolOption.label.contains("Institución sintética sur"))
+        schoolOption.tap()
+
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        XCTAssertFalse(roleSelector.exists, "La institución con un único perfil debe continuar directamente al portal.")
+        XCTAssertTrue(app.tabBars.buttons["Inicio"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["portalContextMenu"].label.localizedCaseInsensitiveContains("cambiar institución"))
+    }
+
+    @MainActor
+    func testInstitutionSelectorSupportsAccessibilityTextSizeAndVoiceOverLabel() throws {
+        let app = XCUIApplication()
+        launch(app, accessibilitySize: true, scenario: "multi-institution")
+        signInToFixture(app)
+
+        let screen = app.scrollViews["institutionSelectionScreen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 5))
+        let institution = app.buttons["institutionOption-00000000-0000-0000-0000-000000000003"]
+        XCTAssertTrue(institution.waitForExistence(timeout: 3))
+        XCTAssertEqual(institution.label, "Seleccionar institución: Institución sintética sur")
+        screen.swipeUp()
+        XCTAssertTrue(institution.isHittable)
+
+        screen.swipeUp()
+        let logout = app.buttons["contextLogoutButton"]
+        XCTAssertTrue(logout.waitForExistence(timeout: 3))
+        XCTAssertEqual(logout.label, "Cerrar sesión")
+        XCTAssertTrue(logout.isHittable)
+    }
+
+    @MainActor
+    func testMultipleRolesPresentAccessibleRoleChoices() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "multi-role")
+        signInToFixture(app)
+
+        XCTAssertTrue(app.scrollViews["roleSelectionScreen"].waitForExistence(timeout: 5))
+        let student = app.buttons["roleOption-STUDENT"]
+        let teacher = app.buttons["roleOption-TEACHER"]
+        XCTAssertTrue(student.exists)
+        XCTAssertTrue(teacher.exists)
+        XCTAssertTrue(student.label.contains("estudiante"))
+        XCTAssertTrue(student.isHittable)
+        student.tap()
+
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Tareas"].exists)
+    }
+
+    @MainActor
+    func testRoleSelectorSupportsAccessibilityTextSizeAndVoiceOverLabels() throws {
+        let app = XCUIApplication()
+        launch(app, accessibilitySize: true, scenario: "multi-role")
+        signInToFixture(app)
+
+        let screen = app.scrollViews["roleSelectionScreen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 5))
+        let student = app.buttons["roleOption-STUDENT"]
+        let teacher = app.buttons["roleOption-TEACHER"]
+        XCTAssertTrue(student.waitForExistence(timeout: 3))
+        XCTAssertEqual(student.label, "Abrir portal de estudiante")
+        XCTAssertEqual(teacher.label, "Abrir portal de profesor")
+        screen.swipeUp()
+        XCTAssertTrue(student.isHittable)
+        XCTAssertTrue(teacher.isHittable)
+
+        screen.swipeUp()
+        let changeInstitution = app.buttons["changeInstitutionButton"]
+        let logout = app.buttons["contextLogoutButton"]
+        XCTAssertTrue(changeInstitution.waitForExistence(timeout: 3))
+        XCTAssertTrue(logout.waitForExistence(timeout: 3))
+        XCTAssertTrue(changeInstitution.isHittable)
+        XCTAssertTrue(logout.isHittable)
+    }
+
+    @MainActor
+    func testAdministrativeOnlyFixtureCannotEnterAMobilePortal() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "admin-only")
+        signInToFixture(app)
+
+        XCTAssertTrue(app.staticTexts["No hay un contexto disponible"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["retryContextButton"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["portalContextMenu"].exists)
+    }
+
+    @MainActor
+    func testAllMobilePortalShellsExposeNativeRoleTabs() throws {
+        let expectedTabs: [(String, [String])] = [
+            ("student", ["Inicio", "Horario", "Asignaturas", "Tareas", "Más"]),
+            ("guardian", ["Inicio", "Horarios", "Calificaciones", "Asistencia", "Más"]),
+            ("single", ["Inicio", "Asignaturas", "Calificaciones", "Asistencia", "Más"])
+        ]
+
+        for (scenario, tabTitles) in expectedTabs {
+            let app = XCUIApplication()
+            launch(app, scenario: scenario)
+            signInToFixture(app)
+            XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 5))
+            for title in tabTitles {
+                XCTAssertTrue(app.tabBars.buttons[title].exists, "Missing \(title) for fixture \(scenario)")
+            }
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testMOB13VisualEvidenceLight() throws {
+        captureMOB13VisualEvidence(appearance: "light")
+    }
+
+    @MainActor
+    func testMOB13VisualEvidenceDark() throws {
+        captureMOB13VisualEvidence(appearance: "dark")
+    }
+
+    @MainActor
+    func testMOB13UpdatedSelectorsEvidenceLight() throws {
+        captureMOB13SelectorVisualEvidence(appearance: "light")
+    }
+
+    @MainActor
+    func testMOB13UpdatedSelectorsEvidenceDark() throws {
+        captureMOB13SelectorVisualEvidence(appearance: "dark")
+    }
+
+    @MainActor
+    private func captureMOB13VisualEvidence(appearance: String) {
+        let evidenceScenarios: [(scenario: String, screen: String, name: String)] = [
+            ("multi-institution", "institutionSelectionScreen", "institution-selector"),
+            ("multi-role", "roleSelectionScreen", "role-selector"),
+            ("student", "portalShell-STUDENT", "student-portal"),
+            ("guardian", "portalShell-GUARDIAN", "guardian-portal"),
+            ("single", "portalShell-TEACHER", "teacher-portal")
+        ]
+
+        for evidence in evidenceScenarios {
+            let app = XCUIApplication()
+            launch(app, scenario: evidence.scenario)
+            signInToFixture(app)
+
+            let screen = app.descendants(matching: .any)[evidence.screen]
+            XCTAssertTrue(screen.waitForExistence(timeout: 5), "Missing \(evidence.screen) in \(appearance)")
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "MOB.1.3-\(evidence.name)-\(appearance)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private func captureMOB13SelectorVisualEvidence(appearance: String) {
+        let evidenceScenarios: [(scenario: String, screen: String, name: String)] = [
+            ("multi-institution", "institutionSelectionScreen", "institution-selector"),
+            ("multi-role", "roleSelectionScreen", "role-selector")
+        ]
+
+        for evidence in evidenceScenarios {
+            let app = XCUIApplication()
+            launch(app, scenario: evidence.scenario)
+            signInToFixture(app)
+
+            let screen = app.descendants(matching: .any)[evidence.screen]
+            XCTAssertTrue(screen.waitForExistence(timeout: 5), "Missing \(evidence.screen) in \(appearance)")
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "MOB.1.3-updated-\(evidence.name)-\(appearance)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.terminate()
+        }
     }
 
     @MainActor
@@ -167,16 +375,21 @@ final class LuminoStudyUITests: XCTestCase {
         password.tap()
         password.typeText("SyntheticPass123!")
         app.buttons["loginSubmitButton"].tap()
-        XCTAssertTrue(sessionPanel(in: app).waitForExistence(timeout: 5))
+        let reachedPortal = app.buttons["portalContextMenu"].waitForExistence(timeout: 5)
+        let reachedInstitutionChoice = app.scrollViews["institutionSelectionScreen"].waitForExistence(timeout: 5)
+        let reachedRoleChoice = app.scrollViews["roleSelectionScreen"].waitForExistence(timeout: 5)
+        let reachedNoContext = app.staticTexts["No hay un contexto disponible"].waitForExistence(timeout: 5)
+        XCTAssertTrue(reachedPortal || reachedInstitutionChoice || reachedRoleChoice || reachedNoContext)
     }
 
     @MainActor
     private func launch(
         _ app: XCUIApplication,
         holdSplash: Bool = false,
-        accessibilitySize: Bool = false
+        accessibilitySize: Bool = false,
+        scenario: String = "single"
     ) {
-        app.launchArguments = ["--ui-test-auth-fixture"]
+        app.launchArguments = ["--ui-test-auth-fixture", "--ui-test-context-\(scenario)"]
         if accessibilitySize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
@@ -186,8 +399,4 @@ final class LuminoStudyUITests: XCTestCase {
         app.launch()
     }
 
-    @MainActor
-    private func sessionPanel(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "authenticatedSessionPanel").firstMatch
-    }
 }

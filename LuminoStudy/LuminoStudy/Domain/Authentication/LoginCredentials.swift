@@ -9,7 +9,7 @@ nonisolated struct LoginCredentials: Equatable, Sendable {
     }
 }
 
-nonisolated enum MobileRole: String, CaseIterable, Sendable {
+nonisolated enum MobileRole: String, CaseIterable, Codable, Sendable {
     case student = "STUDENT"
     case guardian = "GUARDIAN"
     case teacher = "TEACHER"
