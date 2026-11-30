@@ -66,6 +66,10 @@ struct InstitutionSelectionView: View {
                             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            Text("Seleccionar institución:")
+                                + Text(verbatim: " \(institution.school.name)")
+                        )
                         .accessibilityHint("Verifica de nuevo los perfiles disponibles en esta institución.")
                         .accessibilityIdentifier("institutionOption-\(institution.id)")
                     }

@@ -17,6 +17,7 @@ struct LoginFlowTests {
         #expect(MobileRole.allCases.map(\.rawValue) == ["STUDENT", "GUARDIAN", "TEACHER"])
     }
 
+    @MainActor
     @Test func resolvesSupportedLanguageFromPreferenceOrSystem() {
         #expect(AppLanguage.resolve(preference: "es", preferredLanguages: ["en-US"]) == .spanish)
         #expect(AppLanguage.resolve(preference: nil, preferredLanguages: ["en-US", "es-CO"]) == .english)

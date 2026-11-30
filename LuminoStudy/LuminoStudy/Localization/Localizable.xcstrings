@@ -641,6 +641,22 @@
         }
       }
     },
+    "Seleccionar institución:": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionar institución:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select institution:"
+          }
+        }
+      }
+    },
     "Solo aparecen las instituciones y perfiles que siguen vinculados a tu cuenta.": {
       "localizations": {
         "es": {

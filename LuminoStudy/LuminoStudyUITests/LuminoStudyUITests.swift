@@ -47,6 +47,40 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLanguageSwitchKeepsPortalAndPersistsPreference() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "student")
+
+        let languagePicker = app.buttons["languagePicker"]
+        XCTAssertTrue(languagePicker.waitForExistence(timeout: 5))
+        languagePicker.tap()
+        XCTAssertTrue(app.buttons["languageOption-es"].waitForExistence(timeout: 3))
+        app.buttons["languageOption-es"].tap()
+
+        signInToFixture(app)
+        XCTAssertTrue(app.tabBars.buttons["Inicio"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Tareas"].exists)
+
+        languagePicker.tap()
+        XCTAssertTrue(app.buttons["languageOption-en"].waitForExistence(timeout: 3))
+        app.buttons["languageOption-en"].tap()
+
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Assignments"].exists)
+        XCTAssertTrue(app.buttons["portalContextMenu"].exists)
+
+        // The synthetic auth repository is in-memory; relaunch verifies only the persisted locale.
+        app.terminate()
+        launch(app, scenario: "student")
+        XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
+
+        languagePicker.tap()
+        XCTAssertTrue(app.buttons["languageOption-es"].waitForExistence(timeout: 3))
+        app.buttons["languageOption-es"].tap()
+        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testPasswordVisibilityAndEmailKeyboard() throws {
         let app = XCUIApplication()
         launch(app)
