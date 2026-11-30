@@ -28,6 +28,11 @@ enum AppLanguage: String, CaseIterable, Identifiable, Equatable {
         return .spanish
     }
 
+    /// Active until an in-app settings screen is available: follow the device language only.
+    static func detect(preferredLanguages: [String]) -> AppLanguage {
+        resolve(preference: nil, preferredLanguages: preferredLanguages)
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .spanish: "Español"
@@ -37,8 +42,11 @@ enum AppLanguage: String, CaseIterable, Identifiable, Equatable {
 }
 
 struct AppLanguagePicker: View {
-    @Binding var preference: String
-    let selectedLanguage: AppLanguage
+    @AppStorage(AppLanguage.preferenceKey) private var preference = ""
+
+    private var selectedLanguage: AppLanguage {
+        AppLanguage.resolve(preference: preference, preferredLanguages: Locale.preferredLanguages)
+    }
 
     var body: some View {
         Menu {

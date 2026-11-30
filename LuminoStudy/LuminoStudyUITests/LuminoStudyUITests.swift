@@ -47,37 +47,65 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
-    func testLanguageSwitchKeepsPortalAndPersistsPreference() throws {
-        let app = XCUIApplication()
-        launch(app, scenario: "student")
+    func testSystemLanguageRendersAcrossOperationalScreensAndCapturesEvidence() throws {
+        let evidenceScreens: [(language: String, scenario: String, screen: String, name: String)] = [
+            ("es", "splash", "splashScreen", "splash"),
+            ("es", "login", "loginScreen", "login"),
+            ("es", "multi-institution", "institutionSelectionScreen", "institutions"),
+            ("es", "multi-role", "roleSelectionScreen", "profiles"),
+            ("es", "student", "portalShell-STUDENT", "portal"),
+            ("en", "splash", "splashScreen", "splash"),
+            ("en", "login", "loginScreen", "login"),
+            ("en", "multi-institution", "institutionSelectionScreen", "institutions"),
+            ("en", "multi-role", "roleSelectionScreen", "profiles"),
+            ("en", "student", "portalShell-STUDENT", "portal")
+        ]
 
-        let languagePicker = app.buttons["languagePicker"]
-        XCTAssertTrue(languagePicker.waitForExistence(timeout: 5))
-        languagePicker.tap()
-        XCTAssertTrue(app.buttons["languageOption-es"].waitForExistence(timeout: 3))
-        app.buttons["languageOption-es"].tap()
+        for evidence in evidenceScreens {
+            let app = XCUIApplication()
+            let isEnglish = evidence.language == "en"
+            launch(
+                app,
+                holdSplash: evidence.scenario == "splash",
+                scenario: ["splash", "login"].contains(evidence.scenario) ? "single" : evidence.scenario,
+                language: evidence.language
+            )
 
-        signInToFixture(app)
-        XCTAssertTrue(app.tabBars.buttons["Inicio"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.buttons["Tareas"].exists)
+            if evidence.scenario == "splash" {
+                XCTAssertTrue(app.otherElements["splashScreen"].waitForExistence(timeout: 5))
+                let loading = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label CONTAINS %@", isEnglish ? "Loading" : "Cargando"))
+                    .firstMatch
+                XCTAssertTrue(loading.exists)
+            } else if evidence.scenario == "login" {
+                let welcome = isEnglish ? "Welcome back" : "Bienvenido de nuevo"
+                XCTAssertTrue(app.staticTexts[welcome].waitForExistence(timeout: 5))
+            } else {
+                signInToFixture(app)
+                let screen = app.descendants(matching: .any)[evidence.screen]
+                XCTAssertTrue(screen.waitForExistence(timeout: 5), "Missing \(evidence.screen) for \(evidence.language)")
+                if evidence.scenario == "multi-institution" {
+                    let title = isEnglish ? "Select your institution" : "Selecciona tu institución"
+                    XCTAssertTrue(app.staticTexts[title].exists)
+                } else if evidence.scenario == "multi-role" {
+                    let title = isEnglish ? "Select your portal" : "Selecciona tu espacio"
+                    XCTAssertTrue(app.staticTexts[title].exists)
+                } else if evidence.scenario == "student" {
+                    let tab = isEnglish ? "Assignments" : "Tareas"
+                    XCTAssertTrue(app.tabBars.buttons[tab].exists)
+                }
+            }
 
-        languagePicker.tap()
-        XCTAssertTrue(app.buttons["languageOption-en"].waitForExistence(timeout: 3))
-        app.buttons["languageOption-en"].tap()
-
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.buttons["Assignments"].exists)
-        XCTAssertTrue(app.buttons["portalContextMenu"].exists)
-
-        // The synthetic auth repository is in-memory; relaunch verifies only the persisted locale.
-        app.terminate()
-        launch(app, scenario: "student")
-        XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
-
-        languagePicker.tap()
-        XCTAssertTrue(app.buttons["languageOption-es"].waitForExistence(timeout: 3))
-        app.buttons["languageOption-es"].tap()
-        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].waitForExistence(timeout: 5))
+            XCTAssertFalse(
+                app.descendants(matching: .any)["languagePicker"].exists,
+                "Manual language selection must remain in Settings, not \(evidence.name)."
+            )
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "I18N-mobile-\(evidence.name)-\(evidence.language)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.terminate()
+        }
     }
 
     @MainActor
@@ -421,9 +449,14 @@ final class LuminoStudyUITests: XCTestCase {
         _ app: XCUIApplication,
         holdSplash: Bool = false,
         accessibilitySize: Bool = false,
-        scenario: String = "single"
+        scenario: String = "single",
+        language: String? = nil
     ) {
         app.launchArguments = ["--ui-test-auth-fixture", "--ui-test-context-\(scenario)"]
+        if let language {
+            let locale = language == "en" ? "en_US" : "es_CO"
+            app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        }
         if accessibilitySize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
