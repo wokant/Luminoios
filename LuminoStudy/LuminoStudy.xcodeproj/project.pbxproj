@@ -173,10 +173,11 @@
 				};
 			};
 			buildConfigurationList = 16E0439730ACB2B8006CF1A4 /* Build configuration list for PBXProject "LuminoStudy" */;
-			developmentRegion = en;
+			developmentRegion = es;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				es,
 				Base,
 			);
 			mainGroup = 16E0439330ACB2B8006CF1A4;

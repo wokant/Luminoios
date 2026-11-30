@@ -18,18 +18,17 @@ struct PortalShellView: View {
 
     var body: some View {
         Group {
-            if let context, let institution {
+            if let context, institution != nil {
                 TabView(selection: $selectedTab) {
                     ForEach(tabs(for: context.role), id: \.title) { tab in
                         PortalTabNavigationStack(
                             tab: tab,
                             role: context.role,
-                            institutionName: institution.school.name,
                             contextGeneration: router.contextGeneration,
                             router: router,
                             onRequestLogoutAll: { showsLogoutAllConfirmation = true }
                         )
-                        .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                        .tabItem { Label(LocalizedStringKey(tab.title), systemImage: tab.symbol) }
                         .tag(tab.title)
                     }
                 }
@@ -102,7 +101,7 @@ struct PortalShellView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(LuminoColors.dangerText)
                         .accessibilityHidden(true)
-                    Text(message)
+                    Text(LocalizedStringKey(message))
                         .font(.subheadline)
                         .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                         .fixedSize(horizontal: false, vertical: true)
@@ -145,7 +144,6 @@ private struct PortalTabNavigationStack: View {
     @Environment(\.colorScheme) private var colorScheme
     let tab: PortalTab
     let role: MobileRole
-    let institutionName: String
     let contextGeneration: UUID
     @ObservedObject private var router: AppRouter
     let onRequestLogoutAll: () -> Void
@@ -154,14 +152,12 @@ private struct PortalTabNavigationStack: View {
     init(
         tab: PortalTab,
         role: MobileRole,
-        institutionName: String,
         contextGeneration: UUID,
         router: AppRouter,
         onRequestLogoutAll: @escaping () -> Void
     ) {
         self.tab = tab
         self.role = role
-        self.institutionName = institutionName
         self.contextGeneration = contextGeneration
         self.onRequestLogoutAll = onRequestLogoutAll
         _router = ObservedObject(wrappedValue: router)
@@ -176,12 +172,12 @@ private struct PortalTabNavigationStack: View {
                     PortalModulePlaceholderView(title: tab.title, role: role)
                 }
             }
-            .navigationTitle(tab.title)
+            .navigationTitle(Text(LocalizedStringKey(tab.title)))
             .navigationBarTitleDisplayMode(.large)
             .toolbar { contextToolbar }
             .navigationDestination(for: PortalDestination.self) { destination in
                 PortalModulePlaceholderView(title: destination.rawValue, role: role)
-                    .navigationTitle(destination.rawValue)
+                    .navigationTitle(Text(LocalizedStringKey(destination.rawValue)))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { contextToolbar }
             }
@@ -218,7 +214,7 @@ private struct PortalTabNavigationStack: View {
                     .font(.title3)
                     .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
             }
-            .accessibilityLabel("Acciones de \(institutionName): cambiar institución, perfil o cerrar sesión")
+            .accessibilityLabel("Acciones de contexto: cambiar institución, perfil o cerrar sesión")
             .accessibilityIdentifier("portalContextMenu")
         }
     }
@@ -226,7 +222,7 @@ private struct PortalTabNavigationStack: View {
     private var moreDestinations: some View {
         List(moreItems(for: role), id: \.self) { destination in
             NavigationLink(value: destination) {
-                Label(destination.rawValue, systemImage: symbol(for: destination))
+                Label(LocalizedStringKey(destination.rawValue), systemImage: symbol(for: destination))
                     .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
             }
             .accessibilityIdentifier("portalDestination-\(destination.rawValue)")
@@ -277,9 +273,9 @@ private struct PortalModulePlaceholderView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: "square.grid.2x2")
+            Label(LocalizedStringKey(title), systemImage: "square.grid.2x2")
         } description: {
-            Text("La navegación está preparada para el portal de \(role.displayName.lowercased()). El contenido académico se integrará en fases posteriores.")
+            Text("La navegación está preparada para este portal académico. El contenido se integrará en fases posteriores.")
         }
         .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
         .background(LuminoColors.canvas(for: colorScheme))

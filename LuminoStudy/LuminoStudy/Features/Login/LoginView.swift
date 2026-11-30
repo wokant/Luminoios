@@ -184,7 +184,7 @@ struct LoginView: View {
             if let message = viewModel.statusMessage {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: viewModel.statusIsError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                    Text(message).fixedSize(horizontal: false, vertical: true)
+                    Text(LocalizedStringKey(message)).fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.footnote)
                 .foregroundStyle(viewModel.statusIsError ? LuminoColors.dangerText : LuminoColors.corporateStrong)
@@ -267,7 +267,7 @@ struct LoginView: View {
     }
 
     private func fieldError(_ message: String, identifier: String) -> some View {
-        Text(message)
+        Text(LocalizedStringKey(message))
             .font(.footnote)
             .foregroundStyle(LuminoColors.dangerText)
             .accessibilityIdentifier(identifier)

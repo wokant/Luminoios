@@ -41,9 +41,14 @@ struct InstitutionSelectionView: View {
                                         .font(.headline)
                                         .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                                         .multilineTextAlignment(.leading)
-                                    Text(roleSummary(institution.roles))
-                                        .font(.subheadline)
-                                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                                    HStack(spacing: 4) {
+                                        ForEach(Array(institution.roles.enumerated()), id: \.offset) { item in
+                                            if item.offset > 0 { Text("·") }
+                                            Text(LocalizedStringKey(item.element.displayName))
+                                        }
+                                    }
+                                    .font(.subheadline)
+                                    .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.right")
@@ -61,7 +66,6 @@ struct InstitutionSelectionView: View {
                             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Seleccionar institución: \(institution.school.name)")
                         .accessibilityHint("Verifica de nuevo los perfiles disponibles en esta institución.")
                         .accessibilityIdentifier("institutionOption-\(institution.id)")
                     }
@@ -95,16 +99,13 @@ struct InstitutionSelectionView: View {
     }
 
     private func statusMessageView(_ message: String) -> some View {
-        Label(message, systemImage: "info.circle")
+        Label(LocalizedStringKey(message), systemImage: "info.circle")
             .font(.footnote)
             .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("contextStatusMessage")
     }
 
-    private func roleSummary(_ roles: [MobileRole]) -> String {
-        roles.map(\.displayName).joined(separator: " · ")
-    }
 }
 
 struct RoleSelectionView: View {
@@ -149,7 +150,7 @@ struct RoleSelectionView: View {
                                     .frame(width: 42, height: 42)
                                     .background(LuminoColors.selectedSurface(for: colorScheme), in: Circle())
                                     .accessibilityHidden(true)
-                                Text(role.displayName)
+                                Text(LocalizedStringKey(role.displayName))
                                     .font(.headline)
                                     .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,14 +169,14 @@ struct RoleSelectionView: View {
                             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Abrir portal de \(role.displayName.lowercased())")
+                        .accessibilityLabel(roleAccessibilityLabel(for: role))
                         .accessibilityHint("Verifica de nuevo que este perfil siga asignado.")
                         .accessibilityIdentifier("roleOption-\(role.rawValue)")
                     }
                 }
 
                 if let statusMessage = router.statusMessage {
-                    Label(statusMessage, systemImage: "info.circle")
+                    Label(LocalizedStringKey(statusMessage), systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,6 +212,14 @@ struct RoleSelectionView: View {
         case .student: "graduationcap"
         case .guardian: "person.2"
         case .teacher: "person.crop.rectangle.stack"
+        }
+    }
+
+    private func roleAccessibilityLabel(for role: MobileRole) -> LocalizedStringKey {
+        switch role {
+        case .student: "Abrir portal de estudiante"
+        case .guardian: "Abrir portal de acudiente"
+        case .teacher: "Abrir portal de profesor"
         }
     }
 
@@ -253,7 +262,7 @@ struct NoAuthorizedContextView: View {
                 .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(router.statusMessage ?? "Tu cuenta no tiene una institución activa con un perfil móvil vigente.")
+            Text(LocalizedStringKey(router.statusMessage ?? "Tu cuenta no tiene una institución activa con un perfil móvil vigente."))
                 .font(.body)
                 .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                 .multilineTextAlignment(.center)
@@ -299,7 +308,7 @@ struct ContextErrorView: View {
                 .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(router.statusMessage ?? AuthenticationError.networkUnavailable.localizedDescription)
+            Text(LocalizedStringKey(router.statusMessage ?? AuthenticationError.networkUnavailable.localizedDescription))
                 .font(.body)
                 .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                 .multilineTextAlignment(.center)

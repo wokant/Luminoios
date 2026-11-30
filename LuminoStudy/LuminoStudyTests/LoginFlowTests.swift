@@ -16,4 +16,11 @@ struct LoginFlowTests {
         #expect(LoginInputValidation.passwordError(for: String(repeating: "x", count: 12)) == nil)
         #expect(MobileRole.allCases.map(\.rawValue) == ["STUDENT", "GUARDIAN", "TEACHER"])
     }
+
+    @Test func resolvesSupportedLanguageFromPreferenceOrSystem() {
+        #expect(AppLanguage.resolve(preference: "es", preferredLanguages: ["en-US"]) == .spanish)
+        #expect(AppLanguage.resolve(preference: nil, preferredLanguages: ["en-US", "es-CO"]) == .english)
+        #expect(AppLanguage.resolve(preference: nil, preferredLanguages: ["fr-FR", "es-CO"]) == .spanish)
+        #expect(AppLanguage.resolve(preference: nil, preferredLanguages: ["fr-FR"]) == .spanish)
+    }
 }

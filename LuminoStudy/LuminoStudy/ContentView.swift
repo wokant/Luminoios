@@ -2,8 +2,13 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppLanguage.preferenceKey) private var languagePreference = ""
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
+
+    private var selectedLanguage: AppLanguage {
+        AppLanguage.resolve(preference: languagePreference, preferredLanguages: Locale.preferredLanguages)
+    }
 
     init(authenticationRepository override: (any AuthenticationRepository)? = nil) {
         let repository: any AuthenticationRepository
@@ -101,6 +106,15 @@ struct ContentView: View {
             case .portal:
                 PortalShellView(router: router)
             }
+        }
+        .environment(\.locale, selectedLanguage.locale)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Spacer()
+                AppLanguagePicker(preference: $languagePreference, selectedLanguage: selectedLanguage)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
         .tint(LuminoColors.academicInteraction)
         .animation(.easeInOut(duration: 0.2), value: router.route)
