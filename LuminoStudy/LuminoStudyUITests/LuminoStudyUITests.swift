@@ -29,6 +29,142 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveStudentPortalScreensUseRealMobileSessionAndCaptureEvidence() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            XCTFail("The isolated loopback backend and synthetic student credentials are required")
+            return
+        }
+
+        let app = XCUIApplication()
+        var loginAttempted = false
+        defer {
+            if loginAttempted { _ = logoutLiveSessionIfPresent(app) }
+        }
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        loginAttempted = true
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let firstInstitution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(firstInstitution.waitForExistence(timeout: 5))
+            firstInstitution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let studentRole = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(studentRole.waitForExistence(timeout: 5))
+            studentRole.tap()
+        }
+
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        // SwiftUI does not consistently expose the ScrollView's accessibility
+        // identifier through XCTest on this runtime. Assert live content at the
+        // screen level instead of treating that container identifier as state.
+        let dashboardStudentName = app.staticTexts["studentDashboardStudentName"]
+        guard dashboardStudentName.waitForExistence(timeout: 30) else {
+            let diagnostic = attachDashboardDiagnostic(app)
+            XCTAssertTrue(
+                dashboardStudentName.exists,
+                "Student dashboard did not reach content; \(diagnostic)"
+            )
+            return
+        }
+        XCTAssertEqual(dashboardStudentName.label, "Synthetic Mobile Student")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard")
+
+        let dashboardScrollView = app.scrollViews.firstMatch
+        let lastAssessment = app.staticTexts["Synthetic Mobile Quiz 1"]
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        for _ in 0..<8 { dashboardScrollView.swipeUp() }
+        XCTAssertTrue(lastAssessment.waitForExistence(timeout: 5))
+        XCTAssertTrue(lastAssessment.isHittable, "The final assessment must remain reachable by scrolling")
+        let gradesCardContent = app.descendants(matching: .any)
+            .matching(identifier: "studentDashboardGrades")
+            .allElementsBoundByIndex
+        XCTAssertFalse(gradesCardContent.isEmpty, "The final grades card must be present in the dashboard")
+        // The grades card has 18 points of bottom padding. Check that the
+        // furthest card descendant and its padding both fit above the tab bar.
+        // SwiftUI propagates the card identifier to its title, icon, and texts,
+        // so collect all matches instead of asking XCTest for one match.
+        let gradesCardContentMaxY = gradesCardContent.map(\.frame.maxY).max() ?? .infinity
+        XCTAssertLessThanOrEqual(
+            gradesCardContentMaxY + 18,
+            tabBar.frame.minY,
+            "The complete grades card and its bottom padding must be scrollable above the persistent tab bar"
+        )
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard-bottom")
+
+        app.tabBars.buttons["Asignaturas"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentSubjects"].waitForExistence(timeout: 20))
+        let subject = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "studentSubject-")).firstMatch
+        XCTAssertTrue(subject.waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-subjects")
+        subject.tap()
+        let subjectBack = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Volver a asignaturas")).firstMatch
+        XCTAssertTrue(subjectBack.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-subject-detail")
+
+        subjectBack.tap()
+        app.tabBars.buttons["Horario"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentSchedule"].waitForExistence(timeout: 20))
+        let previousScheduleDay = app.buttons["studentSchedulePreviousDay"]
+        XCTAssertTrue(previousScheduleDay.waitForExistence(timeout: 20))
+        let syntheticRoom = app.staticTexts["Synthetic Mobile Room 9A"]
+        for _ in 0..<7 where !syntheticRoom.exists {
+            previousScheduleDay.tap()
+        }
+        XCTAssertTrue(syntheticRoom.waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule")
+
+        app.tabBars.buttons["Inicio"].tap()
+        let gradesLink = app.buttons["studentDashboardOpenGrades"]
+        XCTAssertTrue(gradesLink.waitForExistence(timeout: 20))
+        gradesLink.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentGrades"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        let pedagogicalFeedback = app.staticTexts["Synthetic pedagogical feedback for the mobile student."]
+        for _ in 0..<5 where !pedagogicalFeedback.exists {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(pedagogicalFeedback.waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-grades")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.tabBars.buttons["Inicio"].tap()
+        let attendanceLink = app.buttons["studentDashboardOpenAttendance"]
+        XCTAssertTrue(attendanceLink.waitForExistence(timeout: 20))
+        attendanceLink.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentAttendance"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-attendance")
+        let dashboardBack = app.navigationBars.buttons.firstMatch
+        if dashboardBack.exists { dashboardBack.tap() }
+        let logoutSucceeded = logoutLiveSessionIfPresent(app)
+        XCTAssertTrue(logoutSucceeded, "The real synthetic MOBILE session must be revoked through the app UI")
+        XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 10), "Logout must return to login")
+        if logoutSucceeded { loginAttempted = false }
+        app.terminate()
+    }
+
+    @MainActor
     func testSyntheticFixtureLoginOpensSingleAuthorizedPortal() throws {
         let app = XCUIApplication()
         launch(app, scenario: "student")
@@ -105,6 +241,83 @@ final class LuminoStudyUITests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
             app.terminate()
+        }
+    }
+
+    @MainActor
+    func testStudentDashboardLocaleAndAppearanceCombinations() throws {
+        let originalAppearance = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = originalAppearance }
+
+        for language in ["es", "en"] {
+            for appearance in ["light", "dark"] {
+                let app = XCUIApplication()
+                launch(app, scenario: "student", language: language, appearance: appearance)
+                signInToFixture(app)
+
+                let dashboard = app.descendants(matching: .any)["portalShell-STUDENT"]
+                XCTAssertTrue(dashboard.waitForExistence(timeout: 5), "Dashboard missing for \(language)/\(appearance)")
+                let homeTab = app.tabBars.buttons[language == "en" ? "Home" : "Inicio"]
+                XCTAssertTrue(homeTab.exists, "Localized home tab missing for \(language)/\(appearance)")
+
+                let attachment = XCTAttachment(screenshot: app.screenshot())
+                attachment.name = "Student-Dashboard-\(language)-\(appearance)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                app.terminate()
+            }
+        }
+    }
+
+    @MainActor
+    func testContextSelectionVisualParityAcrossLanguagesAndAppearances() throws {
+        let originalAppearance = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = originalAppearance }
+
+        let expectedName = "Cuenta Sintética"
+        for language in ["es", "en"] {
+            for appearance in ["light", "dark"] {
+                for context in [
+                    (scenario: "multi-institution", screen: "institutionSelectionScreen", evidence: "institutions"),
+                    (scenario: "multi-role", screen: "roleSelectionScreen", evidence: "profiles")
+                ] {
+                    let app = XCUIApplication()
+                    launch(app, scenario: context.scenario, language: language, appearance: appearance)
+                    signInToFixture(app)
+
+                    let screen = app.scrollViews[context.screen]
+                    XCTAssertTrue(screen.waitForExistence(timeout: 5), "Missing \(context.screen) for \(language)/\(appearance)")
+                    let name = app.staticTexts[expectedName]
+                    XCTAssertTrue(name.exists, "Authenticated API name missing for \(language)/\(appearance)")
+
+                    if context.scenario == "multi-institution" {
+                        let firstOption = app.buttons["institutionOption-00000000-0000-0000-0000-000000000001"]
+                        XCTAssertTrue(firstOption.exists)
+                        XCTAssertLessThan(name.frame.minY, firstOption.frame.minY)
+                        let logout = app.buttons["contextLogoutButton"]
+                        XCTAssertTrue(logout.exists)
+                        XCTAssertGreaterThan(logout.frame.width, screen.frame.width * 0.75)
+                    } else {
+                        let firstOption = app.buttons["roleOption-STUDENT"]
+                        XCTAssertTrue(firstOption.exists)
+                        XCTAssertLessThan(name.frame.minY, firstOption.frame.minY)
+                        let changeInstitution = app.buttons["changeInstitutionButton"]
+                        let logout = app.buttons["contextLogoutButton"]
+                        XCTAssertTrue(changeInstitution.exists)
+                        XCTAssertTrue(logout.exists)
+                        XCTAssertLessThan(changeInstitution.frame.minY, logout.frame.minY)
+                        XCTAssertEqual(changeInstitution.frame.minX, logout.frame.minX, accuracy: 1)
+                        XCTAssertEqual(changeInstitution.frame.width, logout.frame.width, accuracy: 1)
+                        XCTAssertGreaterThan(changeInstitution.frame.width, screen.frame.width * 0.75)
+                    }
+
+                    let attachment = XCTAttachment(screenshot: app.screenshot())
+                    attachment.name = "Context-Parity-\(context.evidence)-\(language)-\(appearance)"
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
+                    app.terminate()
+                }
+            }
         }
     }
 
@@ -450,7 +663,8 @@ final class LuminoStudyUITests: XCTestCase {
         holdSplash: Bool = false,
         accessibilitySize: Bool = false,
         scenario: String = "single",
-        language: String? = nil
+        language: String? = nil,
+        appearance: String? = nil
     ) {
         app.launchArguments = ["--ui-test-auth-fixture", "--ui-test-context-\(scenario)"]
         if let language {
@@ -460,10 +674,63 @@ final class LuminoStudyUITests: XCTestCase {
         if accessibilitySize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
+        if let appearance {
+            XCUIDevice.shared.appearance = appearance == "dark" ? .dark : .light
+        }
         if holdSplash {
             app.launchArguments.append("--lumino-hold-splash")
         }
         app.launch()
+    }
+
+    @MainActor
+    private func attachLiveScreenshot(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func attachDashboardDiagnostic(_ app: XCUIApplication) -> String {
+        let dashboardRootVisible = app.descendants(matching: .any)["studentDashboard"].exists
+        let knownStates = [
+            "studentDashboardLoading",
+            "studentDashboardFailure",
+            "studentDashboardEmpty",
+            "studentDashboardContent",
+        ]
+        let visibleStates = knownStates.filter {
+            app.descendants(matching: .any).matching(identifier: $0).firstMatch.exists
+        }
+        let knownTabs = ["Inicio", "Horario", "Asignaturas", "Tareas", "Más"]
+        let selectedTab = knownTabs.first { app.tabBars.buttons[$0].isSelected } ?? "unknown"
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "LS-SP01-DIAG-ios-dashboard-\(selectedTab)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        return "dashboard root visible=\(dashboardRootVisible), synthetic state identifiers=\(visibleStates), selected tab=\(selectedTab); diagnostic capture only"
+    }
+
+    @MainActor
+    private func logoutLiveSessionIfPresent(_ app: XCUIApplication) -> Bool {
+        let login = app.textFields["loginEmailField"]
+        if login.exists { return true }
+        let contextMenuIdentifier = app.buttons["portalContextMenu"]
+        let contextMenuLabel = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Cambiar institución")
+        ).firstMatch
+        let contextMenu = contextMenuIdentifier.waitForExistence(timeout: 3)
+            ? contextMenuIdentifier
+            : contextMenuLabel
+        guard contextMenu.waitForExistence(timeout: 5) else { return false }
+        contextMenu.tap()
+        let logout = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "cerrar sesión", "sign out")
+        ).firstMatch
+        guard logout.waitForExistence(timeout: 5) else { return false }
+        logout.tap()
+        return login.waitForExistence(timeout: 15)
     }
 
 }

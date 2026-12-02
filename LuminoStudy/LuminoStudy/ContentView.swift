@@ -4,6 +4,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
+    @StateObject private var studentDashboardViewModel: StudentDashboardViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -63,8 +64,14 @@ struct ContentView: View {
         appRouter.onSessionExpired = { [weak login] in
             login?.resetAfterSessionExpiration()
         }
+        let dashboardRepository = (try? MobileAppDependencies.makeStudentDashboardRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredStudentDashboardRepository()
         _router = StateObject(wrappedValue: appRouter)
         _loginViewModel = StateObject(wrappedValue: login)
+        _studentDashboardViewModel = StateObject(
+            wrappedValue: StudentDashboardViewModel(repository: dashboardRepository)
+        )
     }
 
     var body: some View {
@@ -103,7 +110,7 @@ struct ContentView: View {
             case .closingSession:
                 closingSessionView
             case .portal:
-                PortalShellView(router: router)
+                PortalShellView(router: router, studentDashboardViewModel: studentDashboardViewModel)
             }
         }
         .environment(\.locale, selectedLanguage.locale)
@@ -147,6 +154,12 @@ struct ContentView: View {
         } catch {
             return UnconfiguredAuthenticationRepository()
         }
+    }
+}
+
+private struct UnconfiguredStudentDashboardRepository: StudentDashboardRepository {
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        throw StudentDashboardFailure.networkUnavailable
     }
 }
 

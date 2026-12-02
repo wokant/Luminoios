@@ -24,4 +24,17 @@ enum MobileAppDependencies {
         Task { await coordinator.retryPendingMobileLogouts() }
         return coordinator
     }
+
+    static func makeStudentDashboardRepository(
+        authenticationRepository: any AuthenticationRepository,
+        configuration: APIConfiguration? = nil,
+        session: URLSession? = nil
+    ) throws -> any StudentDashboardRepository {
+        let resolvedConfiguration = try configuration ?? APIConfiguration.load()
+        let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
+        return StudentDashboardRemoteRepository(
+            httpClient: httpClient,
+            authenticationRepository: authenticationRepository
+        )
+    }
 }

@@ -1,1782 +1,2366 @@
 {
-  "sourceLanguage": "es",
-  "strings": {
-    "Español": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Español"
+  "sourceLanguage" : "es",
+  "strings" : {
+      "Actual" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Current"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Actual"
+            }
+          }
+        }
+      },
+      "Año y curso" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Academic year and class"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Año y curso"
+            }
+          }
+        }
+      },
+      "Aún no hay promedios publicados." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No averages have been published yet."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Aún no hay promedios publicados."
+            }
+          }
+        }
+      },
+      "Cargando información académica" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Loading academic information"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Cargando información académica"
+            }
+          }
+        }
+      },
+      "Comprueba tu conexión e inténtalo de nuevo." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Check your connection and try again."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Comprueba tu conexión e inténtalo de nuevo."
+            }
+          }
+        }
+      },
+      "Day unavailable" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Day unavailable"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Día no disponible"
+            }
+          }
+        }
+      },
+      "Inténtalo de nuevo más tarde." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Please try again later."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Inténtalo de nuevo más tarde."
+            }
+          }
+        }
+      },
+      "No hay asignaturas disponibles." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No subjects are available."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay asignaturas disponibles."
+            }
+          }
+        }
+      },
+      "No hay calificaciones publicadas." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No grades have been published."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay calificaciones publicadas."
+            }
+          }
+        }
+      },
+      "No hay clases programadas." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No classes are scheduled."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay clases programadas."
+            }
+          }
+        }
+      },
+      "No hay eventos disponibles." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No events are available."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay eventos disponibles."
+            }
+          }
+        }
+      },
+      "No hay matrículas académicas disponibles." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No academic enrollments are available."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay matrículas académicas disponibles."
+            }
+          }
+        }
+      },
+      "No hay tareas disponibles." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No tasks are available."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay tareas disponibles."
+            }
+          }
+        }
+      },
+      "No hay una matrícula activa para mostrar información académica." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "There is no active enrollment to show academic information."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No hay una matrícula activa para mostrar información académica."
+            }
+          }
+        }
+      },
+      "No se pudo cargar el año académico seleccionado." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "The selected academic year could not be loaded."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No se pudo cargar el año académico seleccionado."
+            }
+          }
+        }
+      },
+      "No se pudo cargar el dashboard" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "The dashboard could not be loaded"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No se pudo cargar el dashboard"
+            }
+          }
+        }
+      },
+      "No tienes acceso académico a la institución seleccionada." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "You do not have academic access to the selected institution."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No tienes acceso académico a la institución seleccionada."
+            }
+          }
+        }
+      },
+      "Panel del estudiante" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Student dashboard"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Panel del estudiante"
+            }
+          }
+        }
+      },
+      "Resumen académico" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Academic summary"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Resumen académico"
+            }
+          }
+        }
+      },
+      "Sin matrícula activa" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "No active enrollment"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Sin matrícula activa"
+            }
+          }
+        }
+      },
+      "Sin publicar" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Not published"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Sin publicar"
+            }
+          }
+        }
+      },
+      "Tareas y evaluaciones" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Assignments and assessments"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Tareas y evaluaciones"
+            }
+          }
+        }
+      },
+      "Tu sesión ya no está disponible. Vuelve a iniciar sesión." : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Your session is no longer available. Sign in again."
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Tu sesión ya no está disponible. Vuelve a iniciar sesión."
+            }
+          }
+        }
+      },
+      "Vence:" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Due:"
+            }
+          },
+          "es" : {
+            "stringUnit" : {
+              "state" : "translated",
+              "value" : "Vence:"
+            }
+          }
+        }
+      },
+    "¿Olvidaste tu contraseña?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forgot your password?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Olvidaste tu contraseña?"
+          }
+        }
+      }
+    },
+    "·" : {
+
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Abrir portal de acudiente" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Parent/Guardian portal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir portal de acudiente"
+          }
+        }
+      }
+    },
+    "Abrir portal de estudiante" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Student portal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir portal de estudiante"
+          }
+        }
+      }
+    },
+    "Abrir portal de profesor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Teacher portal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir portal de profesor"
+          }
+        }
+      }
+    },
+    "ACCESO SEGURO" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SECURE SIGN-IN"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACCESO SEGURO"
+          }
+        }
+      }
+    },
+    "Acciones de contexto: cambiar institución, perfil o cerrar sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context actions: change institution, role, or sign out"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acciones de contexto: cambiar institución, perfil o cerrar sesión"
+          }
+        }
+      }
+    },
+    "Acudiente" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parent/Guardian"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acudiente"
+          }
+        }
+      }
+    },
+    "Ajustes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjustments"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes"
+          }
+        }
+      }
+    },
+    "Asignaturas" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subjects"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asignaturas"
+          }
+        }
+      }
+    },
+    "Asistencia" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attendance"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistencia"
+          }
+        }
+      }
+    },
+    "Bienvenido de nuevo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome back"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bienvenido de nuevo"
+          }
+        }
+      }
+    },
+    "Boletines" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report cards"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boletines"
+          }
+        }
+      }
+    },
+    "Calificaciones" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grades"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calificaciones"
+          }
+        }
+      }
+    },
+    "Cambiar institución" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change institution"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar institución"
           }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spanish"
-          }
         }
       }
     },
-    "English": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inglés"
+    "Cambiar perfil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change role"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "English"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar perfil"
           }
         }
       }
     },
-    "Idioma": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Idioma"
+    "Cancelar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Language"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar"
           }
         }
       }
     },
-    "Selecciona el idioma de la aplicación.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selecciona el idioma de la aplicación."
+    "Cargando Lumino Study" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading Lumino Study"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the app language."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando Lumino Study"
           }
         }
       }
     },
-    "Verificando institución y perfil": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verificando institución y perfil"
+    "Cerrando sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing out"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifying institution and role"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrando sesión"
           }
         }
       }
     },
-    "Verificando tu contexto": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verificando tu contexto"
+    "Cerrando sesión de forma segura" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing out securely"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifying your academic context"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrando sesión de forma segura"
           }
         }
       }
     },
-    "Cerrando sesión": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrando sesión"
+    "Cerrar aviso" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss notice"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signing out"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar aviso"
           }
         }
       }
     },
-    "Cerrando sesión de forma segura": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrando sesión de forma segura"
+    "Cerrar sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signing out securely"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sesión"
           }
         }
       }
     },
-    "Cargando Lumino Study": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cargando Lumino Study"
+    "Cerrar todas las sesiones" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out of all sessions"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading Lumino Study"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar todas las sesiones"
           }
         }
       }
     },
-    "ACCESO SEGURO": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ACCESO SEGURO"
+    "Configuración" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SECURE SIGN-IN"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuración"
           }
         }
       }
     },
-    "Bienvenido de nuevo": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bienvenido de nuevo"
+    "Contexto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Welcome back"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contexto"
           }
         }
       }
     },
-    "Ingresa a tu espacio académico para continuar.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ingresa a tu espacio académico para continuar."
+    "Contexto no disponible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context unavailable"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in to your academic space to continue."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contexto no disponible"
           }
         }
       }
     },
-    "El acceso y los permisos son gestionados por tu institución.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El acceso y los permisos son gestionados por tu institución."
+    "Contraseña" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access and permissions are managed by your institution."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña"
           }
         }
       }
     },
-    "Recuperación de contraseña": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recuperación de contraseña"
+    "Correo electrónico" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email address"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Password recovery"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correo electrónico"
           }
         }
       }
     },
-    "Entendido": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entendido"
+    "Documentos" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documents"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Got it"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documentos"
           }
         }
       }
     },
-    "La recuperación de contraseña no está disponible en esta fase.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La recuperación de contraseña no está disponible en esta fase."
+    "El acceso y los permisos son gestionados por tu institución." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access and permissions are managed by your institution."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Password recovery is not available in this phase."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso y los permisos son gestionados por tu institución."
           }
         }
       }
     },
-    "Cerrar todas las sesiones": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar todas las sesiones"
+    "El contexto cambió. Elige una opción que siga autorizada." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The academic context changed. Choose an option that is still authorized."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign out of all sessions"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contexto cambió. Elige una opción que siga autorizada."
           }
         }
       }
     },
-    "Cancelar": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelar"
+    "El perfil seleccionado ya no está disponible." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected role is no longer available."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancel"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El perfil seleccionado ya no está disponible."
           }
         }
       }
     },
-    "Se revocarán los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar; esta app borrará su sesión local ahora.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se revocarán los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar; esta app borrará su sesión local ahora."
+    "El perfil ya no está asignado a esta institución." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The role is no longer assigned to this institution."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The account's active refresh tokens will be revoked. Current access tokens may remain valid until they expire; this app will clear its local session now."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El perfil ya no está asignado a esta institución."
           }
         }
       }
     },
-    "Correo electrónico": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Correo electrónico"
+    "El servicio no está disponible en este momento. Inténtalo más tarde." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service isn't available right now. Try again later."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Email address"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servicio no está disponible en este momento. Inténtalo más tarde."
           }
         }
       }
     },
-    "nombre@colegio.edu.co": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nombre@colegio.edu.co"
+    "English" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "name@school.edu"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inglés"
           }
         }
       }
     },
-    "Contraseña": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contraseña"
+    "Entendido" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Password"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entendido"
           }
         }
       }
     },
-    "Escribe tu contraseña": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe tu contraseña"
+    "Escribe tu contraseña" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your password"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter your password"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe tu contraseña"
           }
         }
       }
     },
-    "Ocultar contraseña": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ocultar contraseña"
+    "Escribe tu contraseña." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your password."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide password"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe tu contraseña."
           }
         }
       }
     },
-    "Mostrar contraseña": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar contraseña"
+    "Escribe un correo electrónico válido." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid email address."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show password"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe un correo electrónico válido."
           }
         }
       }
     },
-    "Validando…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Validando…"
+    "Español" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spanish"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking…"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Español"
           }
         }
       }
     },
-    "Iniciar sesión": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Iniciar sesión"
+    "Estudiante" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Student"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estudiante"
           }
         }
       }
     },
-    "¿Olvidaste tu contraseña?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Olvidaste tu contraseña?"
+    "Eventos" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Events"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forgot your password?"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eventos"
           }
         }
       }
     },
-    "Cerrar sesión": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar sesión"
+    "Horario" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign out"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horario"
           }
         }
       }
     },
-    "Sesión móvil activa": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión móvil activa"
+    "Horarios" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedules"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mobile session active"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horarios"
           }
         }
       }
     },
-    "La navegación por institución y perfil estará disponible en MOB.1.3.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La navegación por institución y perfil estará disponible en MOB.1.3."
+    "Idioma" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Institution and role navigation will be available in MOB.1.3."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idioma"
           }
         }
       }
     },
-    "Escribe un correo electrónico válido.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe un correo electrónico válido."
+    "Ingresa a tu espacio académico para continuar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to your academic space to continue."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid email address."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresa a tu espacio académico para continuar."
           }
         }
       }
     },
-    "La contraseña debe tener al menos 12 caracteres.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La contraseña debe tener al menos 12 caracteres."
+    "Iniciar sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Password must be at least 12 characters."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar sesión"
           }
         }
       }
     },
-    "Sesión móvil restaurada.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión móvil restaurada."
+    "Inicio" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mobile session restored."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio"
           }
         }
       }
     },
-    "Sesión móvil activa.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión móvil activa."
+    "La contraseña debe tener al menos 12 caracteres." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password must be at least 12 characters."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mobile session active."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La contraseña debe tener al menos 12 caracteres."
           }
         }
       }
     },
-    "La sesión se cerró en este dispositivo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La sesión se cerró en este dispositivo."
+    "La institución seleccionada ya no está disponible." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected institution is no longer available."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You signed out on this device."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La institución seleccionada ya no está disponible."
           }
         }
       }
     },
-    "Se revocaron los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se revocaron los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar."
+    "La institución ya no está activa o vinculada a tu cuenta." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The institution is no longer active or linked to your account."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The account's active refresh tokens were revoked. Current access tokens may remain valid until they expire."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La institución ya no está activa o vinculada a tu cuenta."
           }
         }
       }
     },
-    "No pudimos guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No pudimos guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre."
+    "La navegación está preparada para este portal académico. El contenido se integrará en fases posteriores." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigation for this academic portal is ready. Its content will be added in later phases."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't save the secure revocation. Your session is still active; try signing out again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La navegación está preparada para este portal académico. El contenido se integrará en fases posteriores."
           }
         }
       }
     },
-    "No se pudo cerrar todas las sesiones. Tu sesión actual sigue activa; reintenta.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo cerrar todas las sesiones. Tu sesión actual sigue activa; reintenta."
+    "La navegación por institución y perfil estará disponible en MOB.1.3." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Institution and role navigation will be available in MOB.1.3."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't sign out all sessions. Your current session is still active; try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La navegación por institución y perfil estará disponible en MOB.1.3."
           }
         }
       }
     },
-    "Selecciona tu institución": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selecciona tu institución"
+    "La recuperación de contraseña no está disponible en esta fase." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password recovery is not available in this phase."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select your institution"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La recuperación de contraseña no está disponible en esta fase."
           }
         }
       }
     },
-    "Seleccionar institución:": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seleccionar institución:"
+    "La sesión cambió mientras se procesaba la solicitud. Vuelve a intentarlo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session changed while your request was processing. Try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select institution:"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión cambió mientras se procesaba la solicitud. Vuelve a intentarlo."
           }
         }
       }
     },
-    "Solo aparecen las instituciones y perfiles que siguen vinculados a tu cuenta.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo aparecen las instituciones y perfiles que siguen vinculados a tu cuenta."
+    "La sesión recibida no tiene el alcance móvil permitido." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session doesn't have the permitted mobile scope."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only institutions and roles still linked to your account are shown."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión recibida no tiene el alcance móvil permitido."
           }
         }
       }
     },
-    "Verifica de nuevo los perfiles disponibles en esta institución.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifica de nuevo los perfiles disponibles en esta institución."
+    "La sesión se cerró en este dispositivo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You signed out on this device."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check which roles are available at this institution again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión se cerró en este dispositivo."
           }
         }
       }
     },
-    "Selecciona tu espacio": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selecciona tu espacio"
+    "La sesión se cerró en este dispositivo. La revocación pendiente se reintentará al recuperar conexión." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You signed out on this device. The pending revocation will be retried when connectivity returns."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select your portal"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión se cerró en este dispositivo. La revocación pendiente se reintentará al recuperar conexión."
           }
         }
       }
     },
-    "Solo puedes entrar con un perfil móvil autorizado.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo puedes entrar con un perfil móvil autorizado."
+    "La solicitud fue cancelada." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request was canceled."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can only continue with an authorized mobile role."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La solicitud fue cancelada."
           }
         }
       }
     },
-    "Verifica de nuevo que este perfil siga asignado.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifica de nuevo que este perfil siga asignado."
+    "La solicitud tardó demasiado. Inténtalo de nuevo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request took too long. Try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check that this role is still assigned."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La solicitud tardó demasiado. Inténtalo de nuevo."
           }
         }
       }
+    },
+    "Lumino Study" : {
+
     },
-    "Cambiar institución": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambiar institución"
+    "Más" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change institution"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más"
           }
         }
       }
     },
-    "Cambiar perfil": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambiar perfil"
+    "Matrículas" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enrollment"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change role"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matrículas"
           }
         }
       }
     },
-    "No hay un contexto disponible": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay un contexto disponible"
+    "Mensajes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No academic context is available"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensajes"
           }
         }
       }
     },
-    "Tu cuenta no tiene una institución activa con un perfil móvil vigente.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu cuenta no tiene una institución activa con un perfil móvil vigente."
+    "Mi perfil" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My profile"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your account has no active institution with a current mobile role."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi perfil"
           }
         }
       }
     },
-    "Volver a verificar": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a verificar"
+    "Mostrar contraseña" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show password"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check again"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar contraseña"
           }
         }
       }
     },
-    "No pudimos verificar tu contexto": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No pudimos verificar tu contexto"
+    "No fue posible proteger la sesión en este dispositivo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't protect the session on this device."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't verify your academic context"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fue posible proteger la sesión en este dispositivo."
           }
         }
       }
     },
-    "Reintentar": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reintentar"
+    "No hay un contexto disponible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No academic context is available"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try again"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay un contexto disponible"
           }
         }
       }
     },
-    "Contexto no disponible": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contexto no disponible"
+    "No hay una sesión activa. Inicia sesión de nuevo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There's no active session. Sign in again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Context unavailable"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay una sesión activa. Inicia sesión de nuevo."
           }
         }
       }
     },
-    "Vuelve a seleccionar una institución y un perfil autorizados.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vuelve a seleccionar una institución y un perfil autorizados."
+    "No pudimos conectar con el servicio. Revisa tu conexión." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't connect to the service. Check your connection."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select an authorized institution and role again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pudimos conectar con el servicio. Revisa tu conexión."
           }
         }
       }
     },
-    "Cerrar aviso": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar aviso"
+    "No pudimos guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't save the secure revocation. Your session is still active; try signing out again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dismiss notice"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pudimos guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre."
           }
         }
       }
     },
-    "Reintentar cierre": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reintentar cierre"
+    "No pudimos validar tus credenciales. Revisa los datos e inténtalo de nuevo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't verify your credentials. Check your information and try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry sign-out"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pudimos validar tus credenciales. Revisa los datos e inténtalo de nuevo."
           }
         }
       }
     },
-    "Contexto": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contexto"
+    "No pudimos verificar tu contexto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't verify your academic context"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Context"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pudimos verificar tu contexto"
           }
         }
       }
     },
-    "Sesión": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión"
+    "No se pudo cerrar todas las sesiones. Tu sesión actual sigue activa; reintenta." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't sign out all sessions. Your current session is still active; try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cerrar todas las sesiones. Tu sesión actual sigue activa; reintenta."
           }
         }
       }
     },
-    "Acciones de contexto: cambiar institución, perfil o cerrar sesión": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acciones de contexto: cambiar institución, perfil o cerrar sesión"
+    "No se pudo guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't save the secure revocation. Your session is still active; try signing out again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Context actions: change institution, role, or sign out"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre."
           }
         }
       }
     },
-    "La navegación está preparada para este portal académico. El contenido se integrará en fases posteriores.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La navegación está preparada para este portal académico. El contenido se integrará en fases posteriores."
+    "nombre@colegio.edu.co" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name@school.edu"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Navigation for this academic portal is ready. Its content will be added in later phases."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nombre@colegio.edu.co"
           }
         }
       }
     },
-    "Estudiante": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estudiante"
+    "Noticias" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "News"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Student"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noticias"
           }
         }
       }
     },
-    "Acudiente": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acudiente"
+    "Notificaciones" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parent/Guardian"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notificaciones"
           }
         }
       }
     },
-    "Profesor": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profesor"
+    "Ocultar contraseña" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide password"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Teacher"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar contraseña"
           }
         }
       }
     },
-    "Inicio": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inicio"
+    "Profesor" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teacher"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Home"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profesor"
           }
         }
       }
     },
-    "Horario": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horario"
+    "Recibimos una respuesta no válida del servicio." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We received an invalid response from the service."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schedule"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibimos una respuesta no válida del servicio."
           }
         }
       }
     },
-    "Horarios": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horarios"
+    "Recuperación de contraseña" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password recovery"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schedules"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuperación de contraseña"
           }
         }
       }
     },
-    "Asignaturas": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asignaturas"
+    "Reintentar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subjects"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
           }
         }
       }
     },
-    "Tareas": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tareas"
+    "Reintentar cierre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry sign-out"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Assignments"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar cierre"
           }
         }
       }
     },
-    "Calificaciones": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calificaciones"
+    "Reportes académicos" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Academic reports"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grades"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reportes académicos"
           }
         }
       }
     },
-    "Asistencia": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asistencia"
+    "Revisa los datos ingresados e inténtalo de nuevo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the information you entered and try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attendance"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa los datos ingresados e inténtalo de nuevo."
           }
         }
       }
     },
-    "Más": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más"
+    "Se alcanzó el límite de intentos. Espera un momento e inténtalo de nuevo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've reached the attempt limit. Wait a moment and try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se alcanzó el límite de intentos. Espera un momento e inténtalo de nuevo."
           }
         }
       }
     },
-    "Boletines": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Boletines"
+    "Se cerrará la sesión en este dispositivo. Los tokens de acceso vigentes pueden continuar hasta expirar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You will be signed out on this device. Current access tokens may remain valid until they expire."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Report cards"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se cerrará la sesión en este dispositivo. Los tokens de acceso vigentes pueden continuar hasta expirar."
           }
         }
       }
     },
-    "Mensajes": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mensajes"
+    "Se revocarán los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar; esta app borrará su sesión local ahora." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The account's active refresh tokens will be revoked. Current access tokens may remain valid until they expire; this app will clear its local session now."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Messages"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se revocarán los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar; esta app borrará su sesión local ahora."
           }
         }
       }
     },
-    "Notificaciones": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notificaciones"
+    "Se revocaron los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The account's active refresh tokens were revoked. Current access tokens may remain valid until they expire."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifications"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se revocaron los tokens de renovación activos de la cuenta. Los tokens de acceso vigentes pueden continuar hasta expirar."
           }
         }
       }
     },
-    "Eventos": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eventos"
+    "Selecciona el idioma de la aplicación." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the app language."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Events"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona el idioma de la aplicación."
           }
         }
       }
     },
-    "Noticias": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noticias"
+    "Selecciona tu espacio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select your portal"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "News"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona tu espacio"
           }
         }
       }
     },
-    "Tesorería": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tesorería"
+    "Selecciona tu institución" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select your institution"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finance"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona tu institución"
           }
         }
       }
     },
-    "Matrículas": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matrículas"
+    "Seleccionar institución:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select institution:"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enrollment"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleccionar institución:"
           }
         }
       }
     },
-    "Documentos": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Documentos"
+    "Sesión" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Documents"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión"
           }
         }
       }
     },
-    "Mi perfil": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi perfil"
+    "Sesión móvil activa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mobile session active"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My profile"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión móvil activa"
           }
         }
       }
     },
-    "Configuración": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configuración"
+    "Sesión móvil activa." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mobile session active."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión móvil activa."
           }
         }
       }
     },
-    "Reportes académicos": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reportes académicos"
+    "Sesión móvil restaurada." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mobile session restored."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Academic reports"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión móvil restaurada."
           }
         }
       }
     },
-    "Ajustes": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajustes"
+    "Solo aparecen las instituciones y perfiles que siguen vinculados a tu cuenta." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only institutions and roles still linked to your account are shown."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adjustments"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo aparecen las instituciones y perfiles que siguen vinculados a tu cuenta."
           }
         }
       }
     },
-    "Tu sesión terminó. Inicia sesión de nuevo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu sesión terminó. Inicia sesión de nuevo."
+    "Solo puedes entrar con un perfil móvil autorizado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can only continue with an authorized mobile role."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your session has ended. Sign in again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo puedes entrar con un perfil móvil autorizado."
           }
         }
       }
     },
-    "No pudimos validar tus credenciales. Revisa los datos e inténtalo de nuevo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No pudimos validar tus credenciales. Revisa los datos e inténtalo de nuevo."
+    "Tareas" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assignments"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't verify your credentials. Check your information and try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tareas"
           }
         }
       }
     },
-    "Revisa los datos ingresados e inténtalo de nuevo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revisa los datos ingresados e inténtalo de nuevo."
+    "Tesorería" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finance"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check the information you entered and try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tesorería"
           }
         }
       }
     },
-    "Se alcanzó el límite de intentos. Espera un momento e inténtalo de nuevo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se alcanzó el límite de intentos. Espera un momento e inténtalo de nuevo."
+    "Tu cuenta no tiene una institución activa con un perfil móvil vigente." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account has no active institution with a current mobile role."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You've reached the attempt limit. Wait a moment and try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu cuenta no tiene una institución activa con un perfil móvil vigente."
           }
         }
       }
     },
-    "El servicio no está disponible en este momento. Inténtalo más tarde.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El servicio no está disponible en este momento. Inténtalo más tarde."
+    "Tu cuenta no tiene una institución y un perfil móvil vigentes." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account has no current institution and mobile role."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The service isn't available right now. Try again later."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu cuenta no tiene una institución y un perfil móvil vigentes."
           }
         }
       }
     },
-    "No pudimos conectar con el servicio. Revisa tu conexión.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No pudimos conectar con el servicio. Revisa tu conexión."
+    "Tu institución o perfil ya no está autorizado. Selecciona una opción vigente o vuelve a intentarlo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your institution or role is no longer authorized. Select a current option or try again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't connect to the service. Check your connection."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu institución o perfil ya no está autorizado. Selecciona una opción vigente o vuelve a intentarlo."
           }
         }
       }
     },
-    "La solicitud tardó demasiado. Inténtalo de nuevo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La solicitud tardó demasiado. Inténtalo de nuevo."
+    "Tu sesión terminó. Inicia sesión de nuevo." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your session has ended. Sign in again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The request took too long. Try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu sesión terminó. Inicia sesión de nuevo."
           }
         }
       }
     },
-    "Recibimos una respuesta no válida del servicio.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recibimos una respuesta no válida del servicio."
+    "Validando…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We received an invalid response from the service."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Validando…"
           }
         }
       }
     },
-    "La sesión recibida no tiene el alcance móvil permitido.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La sesión recibida no tiene el alcance móvil permitido."
+    "Verifica de nuevo los perfiles disponibles en esta institución." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check which roles are available at this institution again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The session doesn't have the permitted mobile scope."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica de nuevo los perfiles disponibles en esta institución."
           }
         }
       }
     },
-    "Tu institución o perfil ya no está autorizado. Selecciona una opción vigente o vuelve a intentarlo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu institución o perfil ya no está autorizado. Selecciona una opción vigente o vuelve a intentarlo."
+    "Verifica de nuevo que este perfil siga asignado." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check that this role is still assigned."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your institution or role is no longer authorized. Select a current option or try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica de nuevo que este perfil siga asignado."
           }
         }
       }
     },
-    "La sesión cambió mientras se procesaba la solicitud. Vuelve a intentarlo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La sesión cambió mientras se procesaba la solicitud. Vuelve a intentarlo."
+    "Verificando institución y perfil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying institution and role"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The session changed while your request was processing. Try again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando institución y perfil"
           }
         }
       }
     },
-    "No hay una sesión activa. Inicia sesión de nuevo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay una sesión activa. Inicia sesión de nuevo."
+    "Verificando tu contexto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying your academic context"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There's no active session. Sign in again."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando tu contexto"
           }
         }
       }
     },
-    "No fue posible proteger la sesión en este dispositivo.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No fue posible proteger la sesión en este dispositivo."
+    "Volver a verificar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't protect the session on this device."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a verificar"
           }
         }
       }
     },
-    "La solicitud fue cancelada.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La solicitud fue cancelada."
+    "Vuelve a seleccionar una institución y un perfil autorizados." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select an authorized institution and role again."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The request was canceled."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve a seleccionar una institución y un perfil autorizados."
           }
         }
       }
     },
-    "La sesión se cerró en este dispositivo. La revocación pendiente se reintentará al recuperar conexión.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La sesión se cerró en este dispositivo. La revocación pendiente se reintentará al recuperar conexión."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You signed out on this device. The pending revocation will be retried when connectivity returns."
-          }
-        }
+    "Año académico" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic year" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Año académico" } }
       }
     },
-    "Tu cuenta no tiene una institución y un perfil móvil vigentes.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu cuenta no tiene una institución y un perfil móvil vigentes."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your account has no current institution and mobile role."
-          }
-        }
+    "Curso" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Class" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Curso" } }
       }
     },
-    "La institución seleccionada ya no está disponible.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La institución seleccionada ya no está disponible."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The selected institution is no longer available."
-          }
-        }
+    "Tareas publicadas" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Published assignments" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tareas publicadas" } }
       }
     },
-    "La institución ya no está activa o vinculada a tu cuenta.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La institución ya no está activa o vinculada a tu cuenta."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The institution is no longer active or linked to your account."
-          }
-        }
+    "No hay horarios disponibles." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No schedule is available." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay horarios disponibles." } }
       }
     },
-    "El perfil seleccionado ya no está disponible.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El perfil seleccionado ya no está disponible."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The selected role is no longer available."
-          }
-        }
+    "No hay tareas publicadas." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No assignments have been published." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay tareas publicadas." } }
       }
     },
-    "El perfil ya no está asignado a esta institución.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El perfil ya no está asignado a esta institución."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The role is no longer assigned to this institution."
-          }
-        }
+    "Volver a asignaturas" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back to subjects" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Volver a asignaturas" } }
       }
     },
-    "El contexto cambió. Elige una opción que siga autorizada.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El contexto cambió. Elige una opción que siga autorizada."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The academic context changed. Choose an option that is still authorized."
-          }
-        }
+    "Abre los detalles académicos de esta asignatura" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Opens the academic details for this subject." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre los detalles académicos de esta asignatura" } }
       }
     },
-    "Escribe tu contraseña.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe tu contraseña."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter your password."
-          }
-        }
+    "No tienes acceso a esta asignatura." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You do not have access to this subject." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No tienes acceso a esta asignatura." } }
       }
     },
-    "No se pudo guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We couldn't save the secure revocation. Your session is still active; try signing out again."
-          }
-        }
+    "Tu sesión ya no está disponible." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your session is no longer available." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tu sesión ya no está disponible." } }
       }
     },
-    "Se cerrará la sesión en este dispositivo. Los tokens de acceso vigentes pueden continuar hasta expirar.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se cerrará la sesión en este dispositivo. Los tokens de acceso vigentes pueden continuar hasta expirar."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You will be signed out on this device. Current access tokens may remain valid until they expire."
-          }
-        }
+    "No se pudo cargar la asignatura" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The subject could not be loaded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cargar la asignatura" } }
       }
     },
-    "Abrir portal de estudiante": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir portal de estudiante"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Student portal"
-          }
-        }
+    "Cargando horario" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading schedule" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cargando horario" } }
       }
     },
-    "Abrir portal de acudiente": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir portal de acudiente"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Parent/Guardian portal"
-          }
-        }
+    "Día anterior" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Previous day" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Día anterior" } }
       }
     },
-    "Abrir portal de profesor": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir portal de profesor"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Teacher portal"
-          }
-        }
+    "Día siguiente" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Next day" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Día siguiente" } }
+      }
+    },
+    "No hay clases programadas para este día." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No classes are scheduled for this day." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay clases programadas para este día." } }
+      }
+    },
+    "No se pudo cargar el horario" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The schedule could not be loaded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cargar el horario" } }
       }
     }
   },
-  "version": "1.0"
+  "version" : "1.0"
 }
