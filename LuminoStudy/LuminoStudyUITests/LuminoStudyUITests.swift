@@ -252,21 +252,58 @@ final class LuminoStudyUITests: XCTestCase {
         for language in ["es", "en"] {
             for appearance in ["light", "dark"] {
                 let app = XCUIApplication()
-                launch(app, scenario: "student", language: language, appearance: appearance)
+                launch(app, scenario: "student", language: language, appearance: appearance, dashboardFixture: true)
                 signInToFixture(app)
 
                 let dashboard = app.descendants(matching: .any)["portalShell-STUDENT"]
                 XCTAssertTrue(dashboard.waitForExistence(timeout: 5), "Dashboard missing for \(language)/\(appearance)")
-                let homeTab = app.tabBars.buttons[language == "en" ? "Home" : "Inicio"]
-                XCTAssertTrue(homeTab.exists, "Localized home tab missing for \(language)/\(appearance)")
-
                 let attachment = XCTAttachment(screenshot: app.screenshot())
                 attachment.name = "Student-Dashboard-\(language)-\(appearance)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
+                XCTAssertTrue(app.staticTexts["Synthetic Mobile Student"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].exists)
+                let homeTab = app.tabBars.buttons[language == "en" ? "Home" : "Inicio"]
+                XCTAssertTrue(homeTab.exists, "Localized home tab missing for \(language)/\(appearance)")
+
                 app.terminate()
             }
         }
+    }
+
+    @MainActor
+    func testStudentDashboardBottomScrollGeometryWithSyntheticFixture() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "student", dashboardFixture: true)
+        signInToFixture(app)
+
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Student"].waitForExistence(timeout: 5))
+
+        let scrollView = app.scrollViews.firstMatch
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(scrollView.exists)
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+
+        let finalAssessment = app.staticTexts["Synthetic Assessment"]
+        for _ in 0..<10 {
+            scrollView.swipeUp()
+        }
+        XCTAssertTrue(finalAssessment.waitForExistence(timeout: 5), "The populated fixture's final grade must be reachable by scrolling")
+        XCTAssertTrue(finalAssessment.isHittable, "The final grade must be hittable after scrolling to the bottom")
+
+        let gradesCardContents = app.descendants(matching: .any)
+            .matching(identifier: "studentDashboardGrades")
+            .allElementsBoundByIndex
+        XCTAssertFalse(gradesCardContents.isEmpty)
+        let gradesCardMaxY = gradesCardContents.map(\.frame.maxY).max() ?? .infinity
+        XCTAssertLessThanOrEqual(
+            gradesCardMaxY + 18,
+            tabBar.frame.minY,
+            "The populated final grades card and its bottom padding must be visible above the persistent tab bar"
+        )
+
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard-bottom-synthetic-fixture")
     }
 
     @MainActor
@@ -664,9 +701,13 @@ final class LuminoStudyUITests: XCTestCase {
         accessibilitySize: Bool = false,
         scenario: String = "single",
         language: String? = nil,
-        appearance: String? = nil
+        appearance: String? = nil,
+        dashboardFixture: Bool = false
     ) {
         app.launchArguments = ["--ui-test-auth-fixture", "--ui-test-context-\(scenario)"]
+        if dashboardFixture {
+            app.launchArguments.append("--ui-test-dashboard-fixture")
+        }
         if let language {
             let locale = language == "en" ? "en_US" : "es_CO"
             app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
