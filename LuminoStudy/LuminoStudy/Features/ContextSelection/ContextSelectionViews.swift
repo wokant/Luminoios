@@ -6,7 +6,7 @@ struct InstitutionSelectionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
                 BrandLogoView()
                     .frame(width: 88, height: 70)
                     .accessibilityHidden(true)
@@ -22,6 +22,14 @@ struct InstitutionSelectionView: View {
                         .font(.body)
                         .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let profile = router.snapshot?.profile {
+                    Text("\(profile.firstName) \(profile.lastName)")
+                        .font(.subheadline)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("contextAuthenticatedUserName")
                 }
 
                 VStack(spacing: 12) {
@@ -57,7 +65,7 @@ struct InstitutionSelectionView: View {
                                     .accessibilityHidden(true)
                             }
                             .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
                             .background(LuminoColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -83,7 +91,8 @@ struct InstitutionSelectionView: View {
             }
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
-            .padding(24)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
         }
         .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
@@ -91,15 +100,13 @@ struct InstitutionSelectionView: View {
     }
 
     private var logoutButton: some View {
-        Button(role: .destructive) {
-            router.logout()
-        } label: {
-            Label("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .tint(LuminoColors.destructiveActionText(for: colorScheme))
-        .accessibilityIdentifier("contextLogoutButton")
+        ContextActionButton(
+            title: "Cerrar sesión",
+            systemImage: "rectangle.portrait.and.arrow.right",
+            identifier: "contextLogoutButton",
+            iconColor: LuminoColors.destructiveActionText(for: colorScheme),
+            action: { router.logout() }
+        )
     }
 
     private func statusMessageView(_ message: String) -> some View {
@@ -118,7 +125,7 @@ struct RoleSelectionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
                 BrandLogoView()
                     .frame(width: 88, height: 70)
                     .accessibilityHidden(true)
@@ -140,6 +147,14 @@ struct RoleSelectionView: View {
                         .font(.body)
                         .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let profile = router.snapshot?.profile {
+                    Text("\(profile.firstName) \(profile.lastName)")
+                        .font(.subheadline)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("contextAuthenticatedUserName")
                 }
 
                 VStack(spacing: 12) {
@@ -164,7 +179,7 @@ struct RoleSelectionView: View {
                                     .accessibilityHidden(true)
                             }
                             .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                             .background(LuminoColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -187,24 +202,15 @@ struct RoleSelectionView: View {
                         .accessibilityIdentifier("contextStatusMessage")
                 }
 
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        changeInstitutionButton
-                        Spacer(minLength: 8)
-                        logoutButton
-                    }
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        changeInstitutionButton
-                            .frame(maxWidth: .infinity)
-                        logoutButton
-                            .frame(maxWidth: .infinity)
-                    }
+                VStack(alignment: .leading, spacing: 12) {
+                    changeInstitutionButton
+                    logoutButton
                 }
             }
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
-            .padding(24)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
         }
         .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
@@ -228,23 +234,55 @@ struct RoleSelectionView: View {
     }
 
     private var changeInstitutionButton: some View {
-        Button("Cambiar institución", systemImage: "building.2") {
-            router.showInstitutionSelection()
-        }
-        .buttonStyle(.bordered)
-        .tint(LuminoColors.secondaryActionText(for: colorScheme))
-        .accessibilityIdentifier("changeInstitutionButton")
+        ContextActionButton(
+            title: "Cambiar institución",
+            systemImage: "building.2",
+            identifier: "changeInstitutionButton",
+            iconColor: LuminoColors.interactiveText(for: colorScheme),
+            action: { router.showInstitutionSelection() }
+        )
     }
 
     private var logoutButton: some View {
-        Button(role: .destructive) {
-            router.logout()
-        } label: {
-            Text("Cerrar sesión")
+        ContextActionButton(
+            title: "Cerrar sesión",
+            systemImage: "rectangle.portrait.and.arrow.right",
+            identifier: "contextLogoutButton",
+            iconColor: LuminoColors.destructiveActionText(for: colorScheme),
+            action: { router.logout() }
+        )
+    }
+}
+
+private struct ContextActionButton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let title: LocalizedStringKey
+    let systemImage: String
+    let identifier: String
+    let iconColor: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.body)
+                    .foregroundStyle(iconColor)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .contentShape(Capsule())
         }
-        .buttonStyle(.bordered)
-        .tint(LuminoColors.destructiveActionText(for: colorScheme))
-        .accessibilityIdentifier("contextLogoutButton")
+        .buttonStyle(.plain)
+        .background(LuminoColors.canvas(for: colorScheme), in: Capsule())
+        .overlay {
+            Capsule().stroke(LuminoColors.controlBorder(for: colorScheme), lineWidth: 1)
+        }
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(identifier)
     }
 }
 

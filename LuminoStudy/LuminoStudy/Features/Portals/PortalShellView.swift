@@ -10,6 +10,7 @@ private struct PortalTab: Hashable, Identifiable {
 struct PortalShellView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var router: AppRouter
+    @ObservedObject var studentDashboardViewModel: StudentDashboardViewModel
     @State private var selectedTab: String = ""
     @State private var showsLogoutAllConfirmation = false
 
@@ -26,6 +27,7 @@ struct PortalShellView: View {
                             role: context.role,
                             contextGeneration: router.contextGeneration,
                             router: router,
+                            studentDashboardViewModel: studentDashboardViewModel,
                             onRequestLogoutAll: { showsLogoutAllConfirmation = true }
                         )
                         .tabItem { Label(LocalizedStringKey(tab.title), systemImage: tab.symbol) }
@@ -49,6 +51,7 @@ struct PortalShellView: View {
         .accessibilityIdentifier("portalShell-\(context?.role.rawValue ?? "none")")
         .onChange(of: router.contextGeneration) {
             selectedTab = context.flatMap { tabs(for: $0.role).first?.title } ?? ""
+            studentDashboardViewModel.clear()
         }
         .alert("Cerrar todas las sesiones", isPresented: $showsLogoutAllConfirmation) {
             Button("Cancelar", role: .cancel) { }
@@ -61,6 +64,15 @@ struct PortalShellView: View {
         }
         .overlay(alignment: .top) {
             logoutFailureBanner
+        }
+        .task(id: router.contextGeneration) {
+            guard let context = router.activeContext, context.role == .student else {
+                studentDashboardViewModel.clear()
+                return
+            }
+            await studentDashboardViewModel.load(
+                context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+            )
         }
     }
 
@@ -146,6 +158,7 @@ private struct PortalTabNavigationStack: View {
     let role: MobileRole
     let contextGeneration: UUID
     @ObservedObject private var router: AppRouter
+    @ObservedObject private var studentDashboardViewModel: StudentDashboardViewModel
     let onRequestLogoutAll: () -> Void
     @State private var path: [PortalDestination] = []
 
@@ -154,6 +167,7 @@ private struct PortalTabNavigationStack: View {
         role: MobileRole,
         contextGeneration: UUID,
         router: AppRouter,
+        studentDashboardViewModel: StudentDashboardViewModel,
         onRequestLogoutAll: @escaping () -> Void
     ) {
         self.tab = tab
@@ -161,12 +175,28 @@ private struct PortalTabNavigationStack: View {
         self.contextGeneration = contextGeneration
         self.onRequestLogoutAll = onRequestLogoutAll
         _router = ObservedObject(wrappedValue: router)
+        _studentDashboardViewModel = ObservedObject(wrappedValue: studentDashboardViewModel)
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if tab.title == "Más" {
+                if role == .student, tab.title == "Inicio", let context = router.activeContext {
+                    StudentDashboardView(
+                        viewModel: studentDashboardViewModel,
+                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                    )
+                } else if role == .student, tab.title == "Asignaturas", let context = router.activeContext {
+                    StudentSubjectsView(
+                        viewModel: studentDashboardViewModel,
+                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                    )
+                } else if role == .student, tab.title == "Horario", let context = router.activeContext {
+                    StudentScheduleView(
+                        viewModel: studentDashboardViewModel,
+                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                    )
+                } else if tab.title == "Más" {
                     moreDestinations
                 } else {
                     PortalModulePlaceholderView(title: tab.title, role: role)

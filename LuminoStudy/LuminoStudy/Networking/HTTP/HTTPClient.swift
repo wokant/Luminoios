@@ -10,12 +10,23 @@ nonisolated struct APIRequest: Sendable {
     let method: HTTPMethod
     let body: Data?
     let bearerToken: String?
+    let headers: [String: String]
+    let queryItems: [URLQueryItem]
 
-    init(path: String, method: HTTPMethod, body: Data? = nil, bearerToken: String? = nil) {
+    init(
+        path: String,
+        method: HTTPMethod,
+        body: Data? = nil,
+        bearerToken: String? = nil,
+        headers: [String: String] = [:],
+        queryItems: [URLQueryItem] = []
+    ) {
         self.path = path
         self.method = method
         self.body = body
         self.bearerToken = bearerToken
+        self.headers = headers
+        self.queryItems = queryItems
     }
 }
 
@@ -94,7 +105,7 @@ nonisolated struct URLSessionHTTPClient: HTTPClient {
     }
 
     private func makeURLRequest(_ request: APIRequest) throws -> URLRequest {
-        guard let url = endpointURL(for: request.path) else {
+        guard let url = endpointURL(for: request.path, queryItems: request.queryItems) else {
             throw HTTPClientError.invalidURL
         }
         var urlRequest = URLRequest(
@@ -111,12 +122,19 @@ nonisolated struct URLSessionHTTPClient: HTTPClient {
         if let token = request.bearerToken {
             urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
+        for (name, value) in request.headers where name.caseInsensitiveCompare("Authorization") != .orderedSame {
+            urlRequest.setValue(value, forHTTPHeaderField: name)
+        }
         return urlRequest
     }
 
-    private func endpointURL(for path: String) -> URL? {
+    private func endpointURL(for path: String, queryItems: [URLQueryItem]) -> URL? {
         let normalizedPath = path.split(separator: "/").joined(separator: "/")
-        return configuration.baseURL.appending(path: normalizedPath)
+        let endpoint = configuration.baseURL.appending(path: normalizedPath)
+        guard !queryItems.isEmpty else { return endpoint }
+        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = queryItems
+        return components.url
     }
 
     private func makeHTTPError(statusCode: Int, data: Data) -> HTTPClientError {

@@ -44,6 +44,23 @@ struct HTTPClientTests {
         #expect(StubURLProtocol.lastRequestBody() == requestBody)
     }
 
+    @Test func genericHeadersCannotOverrideCanonicalBearerAuthorization() async throws {
+        StubURLProtocol.setResponse(statusCode: 204, body: "")
+
+        try await makeClient().send(
+            APIRequest(
+                path: "student-portal/dashboard",
+                method: .get,
+                bearerToken: "access-synthetic",
+                headers: ["authorization": "Bearer attacker-synthetic", "X-School-Id": "school-synthetic"]
+            )
+        )
+
+        let request = try #require(StubURLProtocol.lastRequest())
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer access-synthetic")
+        #expect(request.value(forHTTPHeaderField: "X-School-Id") == "school-synthetic")
+    }
+
     @Test func mobileLogoutUsesRefreshBodyAndNeverRequiresBearer() async throws {
         StubURLProtocol.setResponse(statusCode: 204, body: "")
         let service = MobileAuthRemoteService(httpClient: makeClient())

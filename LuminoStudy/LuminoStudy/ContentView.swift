@@ -4,6 +4,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
+    @StateObject private var studentDashboardViewModel: StudentDashboardViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -63,8 +64,25 @@ struct ContentView: View {
         appRouter.onSessionExpired = { [weak login] in
             login?.resetAfterSessionExpiration()
         }
+        let dashboardRepository: any StudentDashboardRepository
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-dashboard-fixture") {
+            dashboardRepository = UITestStudentDashboardRepository()
+        } else {
+            dashboardRepository = (try? MobileAppDependencies.makeStudentDashboardRepository(
+                authenticationRepository: repository
+            )) ?? UnconfiguredStudentDashboardRepository()
+        }
+        #else
+        dashboardRepository = (try? MobileAppDependencies.makeStudentDashboardRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredStudentDashboardRepository()
+        #endif
         _router = StateObject(wrappedValue: appRouter)
         _loginViewModel = StateObject(wrappedValue: login)
+        _studentDashboardViewModel = StateObject(
+            wrappedValue: StudentDashboardViewModel(repository: dashboardRepository)
+        )
     }
 
     var body: some View {
@@ -103,7 +121,7 @@ struct ContentView: View {
             case .closingSession:
                 closingSessionView
             case .portal:
-                PortalShellView(router: router)
+                PortalShellView(router: router, studentDashboardViewModel: studentDashboardViewModel)
             }
         }
         .environment(\.locale, selectedLanguage.locale)
@@ -147,6 +165,12 @@ struct ContentView: View {
         } catch {
             return UnconfiguredAuthenticationRepository()
         }
+    }
+}
+
+private struct UnconfiguredStudentDashboardRepository: StudentDashboardRepository {
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        throw StudentDashboardFailure.networkUnavailable
     }
 }
 
@@ -259,6 +283,105 @@ private actor UITestAuthenticationRepository: AuthenticationRepository {
             memberships: memberships,
             roles: roles,
             expiresIn: "fixture"
+        )
+    }
+}
+
+private struct UITestStudentDashboardRepository: StudentDashboardRepository {
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        StudentDashboard(
+            student: StudentDashboardProfile(
+                firstName: "Synthetic Mobile",
+                lastName: "Student",
+                schoolName: "Synthetic Mobile School",
+                isActive: true
+            ),
+            enrollments: [
+                StudentDashboardEnrollment(
+                    academicYearName: "Synthetic School Year 2026",
+                    isCurrentAcademicYear: true,
+                    classroomName: "Synthetic Mobile 9A",
+                    gradeLevel: "9",
+                    subjectCount: 1
+                )
+            ],
+            subjects: [
+                StudentDashboardSubject(
+                    assignmentId: "synthetic-assignment",
+                    name: "Synthetic Mobile Mathematics",
+                    code: "MAT",
+                    classroomName: "Synthetic Mobile 9A",
+                    teacherFirstName: "Synthetic",
+                    teacherLastName: "Teacher",
+                    academicYearName: "Synthetic School Year 2026"
+                )
+            ],
+            schedule: [
+                StudentDashboardScheduleEntry(
+                    dayOfWeek: 1,
+                    startsAt: "08:00:00",
+                    endsAt: "09:00:00",
+                    room: "Synthetic Room 1",
+                    classroomName: "Synthetic Mobile 9A",
+                    subjectName: "Synthetic Mobile Mathematics",
+                    teacherFirstName: "Synthetic",
+                    teacherLastName: "Teacher"
+                )
+            ],
+            tasks: [
+                StudentDashboardTask(
+                    id: "synthetic-task",
+                    title: "Synthetic Mobile Exercise",
+                    description: "Synthetic dashboard preview",
+                    createdAt: "2026-12-01T08:00:00Z",
+                    dueAt: "2026-12-05T08:00:00Z",
+                    maxScore: "100",
+                    status: "PUBLISHED",
+                    studentStatus: "PENDING",
+                    academicPeriodName: "Synthetic Period 1",
+                    subjectName: "Synthetic Mobile Mathematics",
+                    classroomName: "Synthetic Mobile 9A",
+                    teacherFirstName: "Synthetic",
+                    teacherLastName: "Teacher",
+                    submissionStatus: nil,
+                    submittedAt: nil
+                )
+            ],
+            events: [
+                StudentDashboardEvent(
+                    id: "synthetic-event",
+                    title: "Synthetic Academic Event",
+                    description: nil,
+                    startsAt: "2026-12-04T08:00:00Z",
+                    endsAt: "2026-12-04T09:00:00Z",
+                    location: "Synthetic Room 1",
+                    audiences: [
+                        StudentDashboardEventAudience(
+                            subjectName: "Synthetic Mobile Mathematics",
+                            classroomName: "Synthetic Mobile 9A"
+                        )
+                    ]
+                )
+            ],
+            grades: [
+                StudentDashboardGrade(
+                    score: "90",
+                    maxScore: "100",
+                    weight: "1",
+                    assessmentName: "Synthetic Assessment",
+                    periodName: "Synthetic Period 1",
+                    subjectName: "Synthetic Mobile Mathematics",
+                    classroomName: "Synthetic Mobile 9A",
+                    createdAt: "2026-12-01T08:00:00Z"
+                )
+            ],
+            gradeSummaries: [
+                StudentDashboardGradeSummary(
+                    periodId: "synthetic-period-1",
+                    period: "Synthetic Period 1",
+                    weightedAverage: "90"
+                )
+            ]
         )
     }
 }
