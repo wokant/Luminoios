@@ -39,6 +39,8 @@ nonisolated protocol AuthenticationRepository: Sendable {
     func currentUser() async -> AuthenticatedUserSnapshot?
     func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot
     func validAccessToken() async throws -> String
+    func refreshAccessToken(afterUnauthorizedAccessToken token: String) async throws -> String
+    func invalidateSession(ifAccessToken token: String) async throws
     func logout() async throws
     func logoutAll() async throws
 }
@@ -51,6 +53,12 @@ extension AuthenticationRepository {
     func validAccessToken() async throws -> String {
         throw AuthenticationError.noActiveSession
     }
+
+    func refreshAccessToken(afterUnauthorizedAccessToken token: String) async throws -> String {
+        try await validAccessToken()
+    }
+
+    func invalidateSession(ifAccessToken token: String) async throws {}
 }
 
 nonisolated enum AuthenticationError: Error, LocalizedError, Equatable, Sendable {

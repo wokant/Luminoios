@@ -87,6 +87,23 @@ struct PortalContextTests {
         #expect(preferences.load(profileID: "profile-1") == nil)
     }
 
+    @Test func portalSessionExpirationClearsContextAndReturnsToLogin() async throws {
+        let repository = ContextRepository(snapshot: SnapshotFactory.snapshot())
+        let preferences = makePreferences()
+        preferences.save(PortalContext(profileID: "profile-1", schoolID: "school-1", role: .teacher))
+        let router = AppRouter(authenticationRepository: repository, preferenceStore: preferences)
+        router.completeStartup(with: await repository.currentSnapshot())
+        let previousContextGeneration = router.contextGeneration
+
+        router.sessionExpiredFromPortal()
+
+        #expect(router.route == .login)
+        #expect(router.snapshot == nil)
+        #expect(router.activeContext == nil)
+        #expect(router.contextGeneration != previousContextGeneration)
+        #expect(preferences.load(profileID: "profile-1") == nil)
+    }
+
     @Test func staleSavedProfileCannotRestoreAnotherAccountContext() async throws {
         let repository = ContextRepository(snapshot: SnapshotFactory.snapshot(profileID: "profile-2"))
         let preferences = makePreferences()

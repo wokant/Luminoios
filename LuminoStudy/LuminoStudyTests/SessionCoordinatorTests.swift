@@ -265,6 +265,149 @@ struct SessionCoordinatorTests {
         #expect(await coordinator.currentUser() == nil)
     }
 
+    @Test func transientRefreshFailurePreservesAuthenticatedSession() async throws {
+        let service = FakeMobileAuthService(refreshError: .networkUnavailable)
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        let snapshot = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let accessToken = try await coordinator.validAccessToken()
+
+        do {
+            _ = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: accessToken)
+            Issue.record("Expected the transient refresh error to propagate")
+        } catch let error as AuthenticationError {
+            #expect(error == .networkUnavailable)
+        }
+
+        #expect(await coordinator.currentUser() == snapshot)
+        #expect(try store.read() == "refresh-synthetic")
+        #expect(try await coordinator.validAccessToken() == accessToken)
+        #expect(await service.refreshCallCount() == 1)
+        #expect(await service.logoutAllCallCount() == 0)
+    }
+
+    @Test func timedOutRefreshPreservesAuthenticatedSession() async throws {
+        let service = FakeMobileAuthService(refreshError: .timedOut)
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        let snapshot = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let accessToken = try await coordinator.validAccessToken()
+
+        do {
+            _ = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: accessToken)
+            Issue.record("Expected refresh timeout to propagate")
+        } catch let error as AuthenticationError {
+            #expect(error == .timedOut)
+        }
+
+        #expect(await coordinator.currentUser() == snapshot)
+        #expect(try store.read() == "refresh-synthetic")
+        #expect(try await coordinator.validAccessToken() == accessToken)
+        #expect(await service.refreshCallCount() == 1)
+        #expect(await service.logoutAllCallCount() == 0)
+    }
+
+    @Test func rateLimitedRefreshPreservesAuthenticatedSession() async throws {
+        let service = FakeMobileAuthService(refreshError: .http(statusCode: 429, error: nil))
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        let snapshot = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let accessToken = try await coordinator.validAccessToken()
+
+        do {
+            _ = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: accessToken)
+            Issue.record("Expected rate-limited refresh to propagate")
+        } catch let error as AuthenticationError {
+            #expect(error == .rateLimited)
+        }
+
+        #expect(await coordinator.currentUser() == snapshot)
+        #expect(try store.read() == "refresh-synthetic")
+        #expect(try await coordinator.validAccessToken() == accessToken)
+        #expect(await service.refreshCallCount() == 1)
+        #expect(await service.logoutAllCallCount() == 0)
+    }
+
+    @Test func serverFailureDuringRefreshPreservesAuthenticatedSession() async throws {
+        let service = FakeMobileAuthService(refreshError: .http(statusCode: 503, error: nil))
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        let snapshot = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let accessToken = try await coordinator.validAccessToken()
+
+        do {
+            _ = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: accessToken)
+            Issue.record("Expected server refresh failure to propagate")
+        } catch let error as AuthenticationError {
+            #expect(error == .server(statusCode: 503))
+        }
+
+        #expect(await coordinator.currentUser() == snapshot)
+        #expect(try store.read() == "refresh-synthetic")
+        #expect(try await coordinator.validAccessToken() == accessToken)
+        #expect(await service.refreshCallCount() == 1)
+        #expect(await service.logoutAllCallCount() == 0)
+    }
+
+    @Test func rejectedRefreshClearsInMemoryAndPersistedSession() async throws {
+        let service = FakeMobileAuthService(refreshError: .http(statusCode: 401, error: nil))
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let accessToken = try await coordinator.validAccessToken()
+
+        do {
+            _ = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: accessToken)
+            Issue.record("Expected a revoked refresh token to expire the session")
+        } catch let error as AuthenticationError {
+            #expect(error == .sessionExpired)
+        }
+
+        #expect(await coordinator.currentUser() == nil)
+        #expect(try store.read() == nil)
+    }
+
+    @Test func refreshInvalidationPropagatesSecureStorageFailure() async throws {
+        let service = FakeMobileAuthService()
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let accessToken = try await coordinator.validAccessToken()
+        store.setDeleteFailure(true)
+
+        do {
+            try await coordinator.invalidateSession(ifAccessToken: accessToken)
+            Issue.record("Expected secure storage deletion to fail visibly")
+        } catch let error as AuthenticationError {
+            #expect(error == .secureStorage)
+        }
+
+        #expect(await coordinator.currentUser() == nil)
+        #expect(try store.read() == "refresh-synthetic")
+    }
+
+    @Test func unauthorizedRequestCoordinatesOneRefreshAndIgnoresStaleUnauthorizedResponse() async throws {
+        let service = FakeMobileAuthService()
+        let store = InMemoryRefreshTokenStore()
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+        _ = try await coordinator.login(LoginCredentials(email: "student@example.edu", password: "synthetic-password"))
+        let rejectedToken = try await coordinator.validAccessToken()
+
+        let refreshedToken = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: rejectedToken)
+        let reusedToken = try await coordinator.refreshAccessToken(afterUnauthorizedAccessToken: rejectedToken)
+        try await coordinator.invalidateSession(ifAccessToken: rejectedToken)
+
+        #expect(refreshedToken == "access-refreshed-synthetic")
+        #expect(reusedToken == refreshedToken)
+        #expect(await service.refreshCallCount() == 1)
+        #expect(await coordinator.currentUser() != nil)
+        #expect(try store.read() == "refresh-rotated-synthetic")
+
+        try await coordinator.invalidateSession(ifAccessToken: refreshedToken)
+        #expect(await coordinator.currentUser() == nil)
+        #expect(try store.read() == nil)
+    }
+
     @Test func logoutDuringRefreshPreventsLateRefreshFromRestoringSession() async throws {
         let service = FakeMobileAuthService(blockRefresh: true)
         let store = InMemoryRefreshTokenStore(token: "refresh-race-synthetic")
@@ -590,6 +733,7 @@ struct SessionCoordinatorTests {
 nonisolated final class InMemoryRefreshTokenStore: RefreshTokenStore, @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
+    private var deleteFailure = false
     var onDelete: (@Sendable () -> Void)?
 
     init(token: String? = nil) {
@@ -610,10 +754,20 @@ nonisolated final class InMemoryRefreshTokenStore: RefreshTokenStore, @unchecked
 
     func delete() throws {
         lock.lock()
+        guard !deleteFailure else {
+            lock.unlock()
+            throw KeychainTokenStoreError.deleteFailed(-1)
+        }
         token = nil
         let observer = onDelete
         lock.unlock()
         observer?()
+    }
+
+    func setDeleteFailure(_ value: Bool) {
+        lock.lock()
+        deleteFailure = value
+        lock.unlock()
     }
 }
 

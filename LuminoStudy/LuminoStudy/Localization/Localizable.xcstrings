@@ -1498,6 +1498,38 @@
         }
       }
     },
+    "Por seguridad, no podemos confirmar el estado de la sesión. Inténtalo de nuevo más tarde." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For your security, we couldn't confirm the session state. Try again later."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por seguridad, no podemos confirmar el estado de la sesión. Inténtalo de nuevo más tarde."
+          }
+        }
+      }
+    },
+    "Se alcanzó el límite de solicitudes. Espera un momento e inténtalo de nuevo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests. Wait a moment and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se alcanzó el límite de solicitudes. Espera un momento e inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "No hay un contexto disponible" : {
       "localizations" : {
         "en" : {

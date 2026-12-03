@@ -1,8 +1,10 @@
 import SwiftUI
+import Foundation
 
 struct StudentDashboardView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
+    @State private var debugRefreshTestTriggerVisible = true
     @ObservedObject var viewModel: StudentDashboardViewModel
     let context: StudentDashboardContext
 
@@ -41,6 +43,7 @@ struct StudentDashboardView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 studentHeader(dashboard.student)
+                debugRefreshControl
                 academicModuleLinks
                 enrollmentSection(dashboard.enrollments)
                 gradeSummarySection(dashboard.gradeSummaries)
@@ -56,8 +59,29 @@ struct StudentDashboardView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaPadding(.bottom, 20)
-        .refreshable { await viewModel.load(context: context) }
+        .refreshable { await refreshDashboard() }
         .accessibilityIdentifier("studentDashboardContent")
+    }
+
+    private func refreshDashboard() async {
+#if DEBUG
+        await StudentDashboardRefreshTestMarker.recordIfEnabled(stage: "handler")
+#endif
+        await viewModel.load(context: context)
+    }
+
+    @ViewBuilder
+    private var debugRefreshControl: some View {
+#if DEBUG
+        if debugRefreshTestTriggerVisible,
+           ProcessInfo.processInfo.arguments.contains("--lumino-test-refresh-handler-marker") {
+            Button("Run dashboard refresh test") {
+                debugRefreshTestTriggerVisible = false
+                Task { await refreshDashboard() }
+            }
+            .accessibilityIdentifier("debugDashboardRefreshTrigger")
+        }
+#endif
     }
 
     private func emptyEnrollmentState(_ dashboard: StudentDashboard) -> some View {
@@ -75,7 +99,7 @@ struct StudentDashboardView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
-        .refreshable { await viewModel.load(context: context) }
+        .refreshable { await refreshDashboard() }
         .accessibilityIdentifier("studentDashboardEmpty")
     }
 
@@ -425,6 +449,10 @@ struct StudentDashboardView: View {
         switch failure {
         case .networkUnavailable:
             "Comprueba tu conexión e inténtalo de nuevo."
+        case .rateLimited:
+            "Se alcanzó el límite de solicitudes. Espera un momento e inténtalo de nuevo."
+        case .secureStorage:
+            "Por seguridad, no podemos confirmar el estado de la sesión. Inténtalo de nuevo más tarde."
         case .unauthorized:
             "Tu sesión ya no está disponible. Vuelve a iniciar sesión."
         case .institutionAccessDenied:
@@ -800,3 +828,27 @@ struct StudentScheduleView: View {
         return weekday == 1 ? 7 : weekday - 1
     }
 }
+
+#if DEBUG
+enum StudentDashboardRefreshTestMarker {
+    static func recordIfEnabled(stage: String) async {
+        let process = ProcessInfo.processInfo
+        guard process.arguments.contains("--lumino-test-refresh-handler-marker"),
+              ["handler", "view-model", "repository"].contains(stage),
+              let endpoint = process.environment["LUMINO_MOBILE_TEST_REFRESH_HANDLER_URL"],
+              let url = URL(string: endpoint), url.scheme == "http", url.host == "127.0.0.1" else {
+            return
+        }
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = "127.0.0.1"
+        components.port = url.port
+        components.path = "/refresh-\(stage)"
+        guard let markerURL = components.url else { return }
+        var request = URLRequest(url: markerURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 2
+        _ = try? await URLSession.shared.data(for: request)
+    }
+}
+#endif

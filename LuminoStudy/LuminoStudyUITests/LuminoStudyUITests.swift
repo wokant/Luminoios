@@ -165,6 +165,326 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveDashboardRefreshAfterAccessTokenExpiry() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              let schoolID = environment["LUMINO_MOBILE_TEST_SCHOOL_ID"],
+              let refreshObserverURL = environment["LUMINO_MOBILE_TEST_REFRESH_OBSERVER_URL"],
+              let refreshHandlerURL = environment["LUMINO_MOBILE_TEST_REFRESH_HANDLER_URL"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            XCTFail("The isolated loopback backend, synthetic credentials, institution, and request observer are required")
+            return
+        }
+
+        let app = XCUIApplication()
+        var loginAttempted = false
+        defer {
+            if loginAttempted { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+        }
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launchEnvironment["LUMINO_MOBILE_TEST_REFRESH_HANDLER_URL"] = refreshHandlerURL
+        app.launchArguments.append("--lumino-test-refresh-handler-marker")
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        loginAttempted = true
+        let beforeLogin = try await mobileRefreshAudit(observerURL: refreshObserverURL)
+        app.buttons["loginSubmitButton"].tap()
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 10) {
+            let school = app.buttons["institutionOption-\(schoolID)"]
+            XCTAssertTrue(school.waitForExistence(timeout: 10))
+            school.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let studentRole = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(studentRole.waitForExistence(timeout: 5))
+            studentRole.tap()
+        }
+
+        let contextMenu = app.buttons["portalContextMenu"]
+        let studentName = app.staticTexts["studentDashboardStudentName"]
+        XCTAssertTrue(contextMenu.waitForExistence(timeout: 30))
+        XCTAssertTrue(studentName.waitForExistence(timeout: 20))
+        XCTAssertEqual(studentName.label, "Synthetic Mobile Student")
+
+        let initialAudit = try await waitForDashboardRequest(observerURL: refreshObserverURL, after: beforeLogin, timeout: 15)
+        XCTAssertTrue(initialAudit.events.contains { $0.path == "/api/v1/student-portal/dashboard" && $0.status == 200 },
+                      "Successful live dashboard content must correspond to a real HTTP 200 through the observed proxy")
+        // Wait until the current JWT has 7.5–14 seconds remaining: outside the
+        // proactive-renewal window and within the configured HTTP request timeout.
+        let beforeRefresh = try await waitForValidTokenNearExpiry(observerURL: refreshObserverURL, timeout: 90)
+        let auditBeforeExpiry = beforeRefresh
+        let refreshTrigger = app.buttons["debugDashboardRefreshTrigger"]
+        XCTAssertTrue(refreshTrigger.waitForExistence(timeout: 10), "The DEBUG-only launch-argument hook must invoke the shared refresh handler")
+        refreshTrigger.tap()
+        XCTAssertTrue(studentName.waitForExistence(timeout: 30), "The dashboard must remain available after the original request refreshes and retries")
+        XCTAssertTrue(contextMenu.exists, "A successful live refresh must preserve the authenticated portal shell")
+        let afterMarkers = try await waitForRefreshMarkers(observerURL: refreshObserverURL, after: beforeRefresh, timeout: 10)
+        let afterExpiry = try await waitForRefreshSequence(observerURL: refreshObserverURL, after: auditBeforeExpiry, timeout: 30)
+        let relevantEvents = afterExpiry.events.dropFirst(auditBeforeExpiry.events.count)
+        let orderedSummary = relevantEvents.map { "\($0.sequence) \($0.method) \($0.path) \($0.status)" }.joined(separator: " -> ")
+        attachHTTPEventEvidence(relevantEvents, title: "LS-SP01-04-refresh-http-event-sequence")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard-refreshed-after-expiry")
+        XCTAssertGreaterThan(afterMarkers.refreshHandlerCalls, beforeRefresh.refreshHandlerCalls,
+                             "XCTest did not enter the shared refresh handler; HTTP events: \(orderedSummary)")
+        XCTAssertGreaterThan(afterMarkers.refreshViewModelCalls, beforeRefresh.refreshViewModelCalls,
+                             "The refresh handler did not call the dashboard ViewModel; HTTP events: \(orderedSummary)")
+        XCTAssertGreaterThan(afterMarkers.refreshRepositoryCalls, beforeRefresh.refreshRepositoryCalls,
+                             "The ViewModel did not reach the authenticated repository; HTTP events: \(orderedSummary)")
+        XCTAssertEqual(relevantEvents.map(\.method), ["GET", "POST", "GET"], "Only the original request, one refresh, and one retry are expected: \(orderedSummary)")
+        XCTAssertEqual(relevantEvents.map(\.path), ["/api/v1/student-portal/dashboard", "/api/v1/auth/refresh", "/api/v1/student-portal/dashboard"])
+        XCTAssertEqual(relevantEvents.map(\.status), [401, 200, 200], "Expected GET 401 → refresh 200 → retry 200: \(orderedSummary)")
+        XCTAssertGreaterThan(afterExpiry.expiryDelayMs, 0, "The proxy must delay the request until the originally issued JWT expires")
+        let dashboardScroll = app.scrollViews.containing(.staticText, identifier: "studentDashboardStudentName").firstMatch
+        XCTAssertTrue(dashboardScroll.waitForExistence(timeout: 10))
+        for _ in 0..<4 { dashboardScroll.swipeUp() }
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard-bottom")
+        XCTAssertTrue(logoutLiveSessionIfPresent(app), "The diagnostic MOBILE session must be logged out after evidence capture")
+        loginAttempted = false
+    }
+
+    @MainActor
+    func testLiveLogoutAllRevokesRefreshAndClearsDashboard() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              let schoolID = environment["LUMINO_MOBILE_TEST_SCHOOL_ID"],
+              let refreshObserverURL = environment["LUMINO_MOBILE_TEST_REFRESH_OBSERVER_URL"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            XCTFail("The isolated loopback backend, synthetic credentials, and request observer are required")
+            return
+        }
+
+        let app = XCUIApplication()
+        var loginAttempted = false
+        defer {
+            if loginAttempted { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+        }
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+        let emailField = app.textFields["loginEmailField"]
+        if !emailField.waitForExistence(timeout: 5) {
+            XCTAssertTrue(
+                logoutLiveSessionIfPresent(app),
+                "Independent revocation setup must log out any prior synthetic app session before authenticating"
+            )
+        }
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        loginAttempted = true
+        app.buttons["loginSubmitButton"].tap()
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 10) {
+            let school = app.buttons["institutionOption-\(schoolID)"]
+            XCTAssertTrue(school.waitForExistence(timeout: 10))
+            school.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let studentRole = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(studentRole.waitForExistence(timeout: 5))
+            studentRole.tap()
+        }
+        let contextMenu = app.buttons["portalContextMenu"]
+        let studentName = app.staticTexts["studentDashboardStudentName"]
+        XCTAssertTrue(contextMenu.waitForExistence(timeout: 30))
+        XCTAssertTrue(studentName.waitForExistence(timeout: 20))
+
+        let beforeRevokedRefresh = try await mobileRefreshAudit(observerURL: refreshObserverURL)
+        try await revokeAllSyntheticSessions(baseURL: baseURL, email: email, password: password)
+        attachHTTPEventEvidence(try await mobileRefreshAudit(observerURL: refreshObserverURL).events.dropFirst(beforeRevokedRefresh.events.count),
+                                title: "LS-SP01-04-logout-all-request-events")
+        // The access JWT is intentionally allowed to expire; logout-all revokes the
+        // refresh family but does not retroactively invalidate a still-valid access JWT.
+        try await Task.sleep(for: .seconds(65))
+        let scheduleTab = app.tabBars.buttons["Horario"]
+        XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10), "The student schedule tab must be available to trigger a real academic request")
+        scheduleTab.tap()
+        let revokedRefresh = try await waitForRefreshAuditChange(
+            observerURL: refreshObserverURL, after: beforeRevokedRefresh, expectedStatus: 401, timeout: 15
+        )
+        XCTAssertGreaterThan(revokedRefresh.statusCount(401), beforeRevokedRefresh.statusCount(401),
+                             "The revoked MOBILE refresh request must receive HTTP 401")
+        XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 30), "A revoked MOBILE refresh session must expire back to login on the next portal request")
+        XCTAssertFalse(contextMenu.exists)
+        XCTAssertFalse(studentName.exists)
+        XCTAssertFalse(app.staticTexts["Synthetic Mobile Mathematics"].exists, "Academic details must not remain accessible after session expiration")
+        XCTAssertFalse(app.otherElements["studentDashboard"].exists, "The dashboard tree must be removed after session expiration")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard-session-expired")
+        loginAttempted = false
+    }
+
+    private func mobileRefreshAudit(observerURL: String) async throws -> MobileRefreshAudit {
+        let url = try XCTUnwrap(URL(string: observerURL))
+        XCTAssertEqual(url.host, "127.0.0.1", "The refresh observer must remain bound to loopback")
+        let (data, response) = try await URLSession.shared.data(from: url)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        return try JSONDecoder().decode(MobileRefreshAudit.self, from: data)
+    }
+
+    private func waitForRefreshMarkers(observerURL: String, after previous: MobileRefreshAudit, timeout: TimeInterval) async throws -> MobileRefreshAudit {
+        let deadline = Date().addingTimeInterval(timeout)
+        var current = try await mobileRefreshAudit(observerURL: observerURL)
+        repeat {
+            if current.refreshHandlerCalls > previous.refreshHandlerCalls
+                && current.refreshViewModelCalls > previous.refreshViewModelCalls
+                && current.refreshRepositoryCalls > previous.refreshRepositoryCalls { return current }
+            try await Task.sleep(for: .milliseconds(250))
+            current = try await mobileRefreshAudit(observerURL: observerURL)
+        } while Date() < deadline
+        return current
+    }
+
+    private func waitForDashboardRequest(observerURL: String, after previous: MobileRefreshAudit, timeout: TimeInterval) async throws -> MobileRefreshAudit {
+        let deadline = Date().addingTimeInterval(timeout)
+        var current = try await mobileRefreshAudit(observerURL: observerURL)
+        repeat {
+            if current.events.count > previous.events.count,
+               current.events.dropFirst(previous.events.count).contains(where: { $0.path == "/api/v1/student-portal/dashboard" && $0.status != 0 }) {
+                return current
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            current = try await mobileRefreshAudit(observerURL: observerURL)
+        } while Date() < deadline
+        return current
+    }
+
+    private func waitForRefreshSequence(observerURL: String, after previous: MobileRefreshAudit, timeout: TimeInterval) async throws -> MobileRefreshAudit {
+        let deadline = Date().addingTimeInterval(timeout)
+        var current = try await mobileRefreshAudit(observerURL: observerURL)
+        repeat {
+            let events = Array(current.events.dropFirst(previous.events.count))
+            if events.count >= 3,
+               Array(events.prefix(3).map(\.method)) == ["GET", "POST", "GET"],
+               Array(events.prefix(3).map(\.path)) == ["/api/v1/student-portal/dashboard", "/api/v1/auth/refresh", "/api/v1/student-portal/dashboard"],
+               Array(events.prefix(3).map(\.status)) == [401, 200, 200] {
+                return current
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            current = try await mobileRefreshAudit(observerURL: observerURL)
+        } while Date() < deadline
+        return current
+    }
+
+    private func waitForValidTokenNearExpiry(observerURL: String, timeout: TimeInterval) async throws -> MobileRefreshAudit {
+        let deadline = Date().addingTimeInterval(timeout)
+        var current = try await mobileRefreshAudit(observerURL: observerURL)
+        repeat {
+            if (7_500...14_000).contains(current.millisecondsUntilAccessExpiry) {
+                return current
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            current = try await mobileRefreshAudit(observerURL: observerURL)
+        } while Date() < deadline
+        XCTFail("No valid synthetic JWT entered the deterministic pre-expiry window")
+        return current
+    }
+
+    private func attachHTTPEventEvidence<S: Sequence>(_ events: S, title: String) where S.Element == MobileHTTPEvent {
+        let safeEvents = events.map { "\($0.sequence) \($0.method) \($0.path) HTTP \($0.status)" }.joined(separator: "\n")
+        let attachment = XCTAttachment(string: safeEvents)
+        attachment.name = title
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func waitForRefreshAuditChange(
+        observerURL: String,
+        after previous: MobileRefreshAudit,
+        expectedStatus: Int,
+        timeout: TimeInterval
+    ) async throws -> MobileRefreshAudit {
+        let deadline = Date().addingTimeInterval(timeout)
+        var current = try await mobileRefreshAudit(observerURL: observerURL)
+        repeat {
+            if current.requests > previous.requests && current.statusCount(expectedStatus) > previous.statusCount(expectedStatus) {
+                return current
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            current = try await mobileRefreshAudit(observerURL: observerURL)
+        } while Date() < deadline
+        return current
+    }
+
+    private struct MobileRefreshAudit: Decodable {
+        let requests: Int
+        let statusCounts: [String: Int]
+        let refreshHandlerCalls: Int
+        let refreshViewModelCalls: Int
+        let refreshRepositoryCalls: Int
+        let expiryDelayMs: Int
+        let millisecondsUntilAccessExpiry: Int
+        let events: [MobileHTTPEvent]
+
+        func statusCount(_ status: Int) -> Int { statusCounts[String(status), default: 0] }
+    }
+
+    private struct MobileHTTPEvent: Decodable {
+        let sequence: Int
+        let method: String
+        let path: String
+        let status: Int
+    }
+
+    private func attachSanitizedAccessibilityHierarchy(
+        _ app: XCUIApplication,
+        syntheticEmail: String,
+        syntheticPassword: String
+    ) {
+        var hierarchy = app.debugDescription
+        for secret in [syntheticEmail, syntheticPassword] where !secret.isEmpty {
+            hierarchy = hierarchy.replacingOccurrences(of: secret, with: "[SYNTHETIC VALUE REDACTED]")
+        }
+        hierarchy = hierarchy.replacingOccurrences(
+            of: #"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"#,
+            with: "[TOKEN REDACTED]",
+            options: .regularExpression
+        )
+        let attachment = XCTAttachment(string: String(hierarchy.prefix(12_000)))
+        attachment.name = "LS-SP01-04-sanitized-dashboard-accessibility-tree"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func revokeAllSyntheticSessions(baseURL: String, email: String, password: String) async throws {
+        var loginRequest = URLRequest(url: try XCTUnwrap(URL(string: "\(baseURL)/auth/login")))
+        loginRequest.httpMethod = "POST"
+        loginRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        loginRequest.httpBody = try JSONSerialization.data(withJSONObject: ["email": email, "password": password])
+        let (loginData, loginResponse) = try await URLSession.shared.data(for: loginRequest)
+        XCTAssertEqual((loginResponse as? HTTPURLResponse)?.statusCode, 200, "Synthetic WEB login must succeed before revoking only the synthetic user's sessions")
+        let loginPayload = try XCTUnwrap(JSONSerialization.jsonObject(with: loginData) as? [String: Any])
+        let accessToken = try XCTUnwrap(loginPayload["accessToken"] as? String)
+
+        var revokeRequest = URLRequest(url: try XCTUnwrap(URL(string: "\(baseURL)/auth/logout-all")))
+        revokeRequest.httpMethod = "POST"
+        revokeRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (_, revokeResponse) = try await URLSession.shared.data(for: revokeRequest)
+        XCTAssertEqual((revokeResponse as? HTTPURLResponse)?.statusCode, 204, "The synthetic WEB session must revoke refresh sessions before the MOBILE access token expires")
+    }
+
+    @MainActor
     func testSyntheticFixtureLoginOpensSingleAuthorizedPortal() throws {
         let app = XCUIApplication()
         launch(app, scenario: "student")

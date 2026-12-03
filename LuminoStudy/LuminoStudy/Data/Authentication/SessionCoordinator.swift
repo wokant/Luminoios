@@ -289,6 +289,50 @@ actor SessionCoordinator: AuthenticationRepository {
         }
     }
 
+    /// Coordinates one forced refresh after the server rejects the current bearer.
+    /// If another request already rotated it, reuse that token instead of refreshing twice.
+    func refreshAccessToken(afterUnauthorizedAccessToken rejectedToken: String) async throws -> String {
+        await waitForLogoutBarrier()
+        guard let accessToken else { throw AuthenticationError.sessionExpired }
+        guard accessToken == rejectedToken else { return accessToken }
+
+        let operationGeneration = generation
+        do {
+            let tokens = try await refreshTokens()
+            try ensureCurrent(operationGeneration)
+            try Task.checkCancellation()
+            return tokens.accessToken
+        } catch let error as AuthenticationError {
+            if error == .sessionExpired, operationGeneration == generation {
+                guard clearSession(incrementGeneration: true) else {
+                    throw AuthenticationError.secureStorage
+                }
+            }
+            throw error
+        } catch let error as HTTPClientError {
+            let authenticationError = error.authenticationError(refreshing: true)
+            if authenticationError == .sessionExpired, operationGeneration == generation {
+                guard clearSession(incrementGeneration: true) else {
+                    throw AuthenticationError.secureStorage
+                }
+            }
+            throw authenticationError
+        } catch is KeychainTokenStoreError {
+            throw AuthenticationError.secureStorage
+        } catch is CancellationError {
+            throw AuthenticationError.cancelled
+        } catch {
+            throw AuthenticationError.networkUnavailable
+        }
+    }
+
+    func invalidateSession(ifAccessToken rejectedToken: String) async throws {
+        guard accessToken == rejectedToken else { return }
+        guard clearSession(incrementGeneration: true) else {
+            throw AuthenticationError.secureStorage
+        }
+    }
+
     func logout() async throws {
         beginLogoutBarrier()
         defer { finishLogoutBarrier() }

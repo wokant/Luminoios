@@ -24,11 +24,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             throw map(error)
         }
 
+#if DEBUG
+        await StudentDashboardRefreshTestMarker.recordIfEnabled(stage: "repository")
+#endif
         let queryItems = context.academicYearId.map {
             [URLQueryItem(name: "academicYearId", value: $0)]
         } ?? []
         do {
-            let response = try await httpClient.send(
+            let response = try await sendWithRefresh(
                 APIRequest(
                     path: "student-portal/dashboard",
                     method: .get,
@@ -40,6 +43,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             )
             return StudentDashboardMapper.map(response)
         } catch let error as HTTPClientError {
+            throw map(error)
+        } catch let error as AuthenticationError {
             throw map(error)
         }
     }
@@ -55,7 +60,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             throw map(error)
         }
         do {
-            let response = try await httpClient.send(
+            let response = try await sendWithRefresh(
                 APIRequest(
                     path: "student-portal/subjects/\(assignmentId)",
                     method: .get,
@@ -66,6 +71,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             )
             return StudentDashboardMapper.map(response)
         } catch let error as HTTPClientError {
+            throw map(error)
+        } catch let error as AuthenticationError {
             throw map(error)
         }
     }
@@ -80,12 +87,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         }
         let queryItems = context.academicYearId.map { [URLQueryItem(name: "academicYearId", value: $0)] } ?? []
         do {
-            let response = try await httpClient.send(
+            let response = try await sendWithRefresh(
                 APIRequest(path: "student-portal/subjects", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: [ApiStudentSubjectResponseDto].self
             )
             return response.map(StudentDashboardMapper.mapSubject)
         } catch let error as HTTPClientError {
+            throw map(error)
+        } catch let error as AuthenticationError {
             throw map(error)
         }
     }
@@ -100,12 +109,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         }
         let queryItems = context.academicYearId.map { [URLQueryItem(name: "academicYearId", value: $0)] } ?? []
         do {
-            let response = try await httpClient.send(
+            let response = try await sendWithRefresh(
                 APIRequest(path: "student-portal/schedule", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: [ApiStudentScheduleDto].self
             )
             return response.map(StudentDashboardMapper.mapSchedule)
         } catch let error as HTTPClientError {
+            throw map(error)
+        } catch let error as AuthenticationError {
             throw map(error)
         }
     }
@@ -123,12 +134,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             queryItems.append(URLQueryItem(name: "academicPeriodId", value: academicPeriodId))
         }
         do {
-            let response = try await httpClient.send(
+            let response = try await sendWithRefresh(
                 APIRequest(path: "student-portal/grades", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: ApiStudentGradesResponseDto.self
             )
             return StudentDashboardMapper.map(response)
         } catch let error as HTTPClientError {
+            throw map(error)
+        } catch let error as AuthenticationError {
             throw map(error)
         }
     }
@@ -153,12 +166,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             if let value, !value.isEmpty { queryItems.append(URLQueryItem(name: name, value: value)) }
         }
         do {
-            let response = try await httpClient.send(
+            let response = try await sendWithRefresh(
                 APIRequest(path: "student-portal/attendance", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: ApiStudentAttendanceResponseDto.self
             )
             return StudentDashboardMapper.map(response)
         } catch let error as HTTPClientError {
+            throw map(error)
+        } catch let error as AuthenticationError {
             throw map(error)
         }
     }
@@ -169,8 +184,56 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             .unauthorized
         case .networkUnavailable, .timedOut:
             .networkUnavailable
+        case .rateLimited:
+            .rateLimited
+        case .server:
+            .server
+        case .secureStorage:
+            .secureStorage
         default:
             .unexpected
+        }
+    }
+
+    private func sendWithRefresh<Response: Decodable & Sendable>(
+        _ request: APIRequest,
+        as type: Response.Type
+    ) async throws -> Response {
+        do {
+            return try await httpClient.send(request, as: type)
+        } catch let error as HTTPClientError {
+            guard case .http(statusCode: 401, _) = error,
+                  let rejectedToken = request.bearerToken else {
+                throw error
+            }
+
+            let refreshedToken: String
+            do {
+                refreshedToken = try await authenticationRepository
+                    .refreshAccessToken(afterUnauthorizedAccessToken: rejectedToken)
+            } catch let authenticationError as AuthenticationError {
+                if authenticationError == .cancelled {
+                    throw HTTPClientError.cancelled
+                }
+                throw authenticationError
+            }
+
+            let retry = APIRequest(
+                path: request.path,
+                method: request.method,
+                body: request.body,
+                bearerToken: refreshedToken,
+                headers: request.headers,
+                queryItems: request.queryItems
+            )
+            do {
+                return try await httpClient.send(retry, as: type)
+            } catch let retryError as HTTPClientError {
+                if case .http(statusCode: 401, _) = retryError {
+                    try await authenticationRepository.invalidateSession(ifAccessToken: refreshedToken)
+                }
+                throw retryError
+            }
         }
     }
 
@@ -183,6 +246,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             case 400: .invalidAcademicYear
             case 401: .unauthorized
             case 403: .institutionAccessDenied
+            case 429: .rateLimited
             case 500...599: .server
             default: .unexpected
             }
