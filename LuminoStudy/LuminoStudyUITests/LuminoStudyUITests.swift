@@ -257,6 +257,106 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveDashboardPhysicalPullToRefresh() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              let schoolID = environment["LUMINO_MOBILE_TEST_SCHOOL_ID"],
+              let refreshObserverURL = environment["LUMINO_MOBILE_TEST_REFRESH_OBSERVER_URL"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            XCTFail("The isolated loopback backend, synthetic credentials, institution, and request observer are required")
+            return
+        }
+
+        let app = XCUIApplication()
+        var loginAttempted = false
+        defer {
+            if loginAttempted { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+        }
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        loginAttempted = true
+
+        let auditBeforeLogin = try await mobileRefreshAudit(observerURL: refreshObserverURL)
+        app.buttons["loginSubmitButton"].tap()
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 10) {
+            let school = app.buttons["institutionOption-\(schoolID)"]
+            XCTAssertTrue(school.waitForExistence(timeout: 10))
+            school.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let studentRole = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(studentRole.waitForExistence(timeout: 5))
+            studentRole.tap()
+        }
+
+        let studentName = app.staticTexts["studentDashboardStudentName"]
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        XCTAssertTrue(studentName.waitForExistence(timeout: 20))
+        XCTAssertEqual(studentName.label, "Synthetic Mobile Student")
+        let initialDashboard = try await waitForDashboardRequest(
+            observerURL: refreshObserverURL,
+            after: auditBeforeLogin,
+            timeout: 15
+        )
+        XCTAssertTrue(initialDashboard.events.contains {
+            $0.path == "/api/v1/student-portal/dashboard" && $0.method == "GET" && $0.status == 200
+        }, "The initial dashboard content must come from the synthetic live backend")
+
+        let dashboardScrollQuery = app.scrollViews.containing(.staticText, identifier: "studentDashboardStudentName")
+        let dashboardScroll = dashboardScrollQuery.firstMatch
+        XCTAssertTrue(dashboardScroll.waitForExistence(timeout: 10), "The dashboard must be exposed as a scroll view containing the student header")
+        XCTAssertEqual(dashboardScrollQuery.count, 1, "The student header must resolve to one dashboard ScrollView")
+        let scrollFrame = dashboardScroll.frame
+        XCTAssertGreaterThan(scrollFrame.width, 0)
+        XCTAssertGreaterThan(scrollFrame.height, 0)
+        XCTAssertTrue(studentName.frame.minY >= scrollFrame.minY && studentName.frame.minY < scrollFrame.midY,
+                      "The dashboard header must be at the top before the pull gesture")
+
+        let auditBeforePull = try await mobileRefreshAudit(observerURL: refreshObserverURL)
+
+        // Start on the visible dashboard header while the scroll view is at its
+        // top edge, then drag downward through most of the viewport. Starting
+        // from the header's center avoids the safe-area/navigation region at the
+        // top of the ScrollView. This does not call the refresh handler.
+        let gestureStart = studentName.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let gestureEnd = dashboardScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+        gestureStart.press(forDuration: 0.12, thenDragTo: gestureEnd)
+
+        let lastSequenceBeforePull = auditBeforePull.events.last?.sequence ?? 0
+        let refreshedAudit = try await waitForDashboardRequest(
+            observerURL: refreshObserverURL,
+            after: auditBeforePull,
+            timeout: 20
+        )
+        let newDashboardEvents = refreshedAudit.events.filter {
+            $0.sequence > lastSequenceBeforePull && $0.path == "/api/v1/student-portal/dashboard"
+        }
+        attachHTTPEventEvidence(newDashboardEvents, title: "LS-SP01-ios-dashboard-physical-pull-http-events")
+        XCTAssertTrue(newDashboardEvents.contains { $0.method == "GET" && $0.status == 200 },
+                      "The physical pull gesture must cause a successful live dashboard request")
+        XCTAssertTrue(app.buttons["portalContextMenu"].exists, "The authenticated dashboard shell must remain available after refresh")
+        XCTAssertEqual(studentName.label, "Synthetic Mobile Student", "The refreshed dashboard must remain populated")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-dashboard-physical-pull-refresh")
+        XCTAssertTrue(logoutLiveSessionIfPresent(app), "The synthetic session must be logged out after gesture evidence capture")
+        loginAttempted = false
+    }
+
+    @MainActor
     func testLiveLogoutAllRevokesRefreshAndClearsDashboard() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
