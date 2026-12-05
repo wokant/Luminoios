@@ -29,6 +29,93 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveStudentGradesPeriodSelectionFiltersAndCapturesEvidence() throws {
+        let app = try launchLiveGradesStudent()
+        defer { _ = logoutLiveSessionIfPresent(app) }
+
+        openGrades(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["4,5 / 5"].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic pedagogical feedback for the mobile student."].exists)
+
+        let periodPicker = app.descendants(matching: .any)["studentGradesPeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["4,5 / 5"].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic pedagogical feedback for the mobile student."].exists)
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-grades-period-filtered")
+    }
+
+    @MainActor
+    func testLiveStudentGradesRetryAfterServiceUnavailable() throws {
+        let app = try launchLiveGradesStudent()
+        defer { _ = logoutLiveSessionIfPresent(app) }
+
+        openGrades(in: app)
+        let retry = app.buttons["Reintentar"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 20), "The real HTTP 503 must show a recoverable grades error.")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-grades-http-503")
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["4,5 / 5"].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic pedagogical feedback for the mobile student."].exists)
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-grades-recovered-after-retry")
+    }
+
+    @MainActor
+    private func launchLiveGradesStudent() throws -> XCUIApplication {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            throw XCTSkip("The isolated loopback backend and synthetic student credentials are required")
+        }
+
+        let app = XCUIApplication()
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let institution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(institution.waitForExistence(timeout: 5))
+            institution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let student = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(student.waitForExistence(timeout: 5))
+            student.tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["portalContextMenu"].waitForExistence(timeout: 30))
+        return app
+    }
+
+    @MainActor
+    private func openGrades(in app: XCUIApplication) {
+        let gradesLink = app.descendants(matching: .any)["studentDashboardOpenGrades"]
+        XCTAssertTrue(gradesLink.waitForExistence(timeout: 10))
+        gradesLink.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentGrades"].waitForExistence(timeout: 20))
+    }
+
+    @MainActor
     func testLiveStudentScheduleScreenUsesRealMobileSessionAndCapturesEvidence() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
