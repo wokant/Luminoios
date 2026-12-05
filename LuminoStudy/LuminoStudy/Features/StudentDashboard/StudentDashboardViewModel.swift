@@ -56,6 +56,7 @@ final class StudentDashboardViewModel: ObservableObject {
     @Published private(set) var scheduleState: StudentScheduleViewState = .idle
     @Published private(set) var gradesState: StudentGradesViewState = .idle
     @Published private(set) var attendanceState: StudentAttendanceViewState = .idle
+    @Published private(set) var sessionExpired = false
 
     private let loadDashboard: LoadStudentDashboard
     private let executeLoadSubjects: LoadStudentSubjects
@@ -99,6 +100,7 @@ final class StudentDashboardViewModel: ObservableObject {
         scheduleState = .idle
         gradesState = .idle
         attendanceState = .idle
+        sessionExpired = false
     }
 
     func loadSubjects(context: StudentDashboardContext) async {
@@ -116,6 +118,8 @@ final class StudentDashboardViewModel: ObservableObject {
             subjectsState = subjects.isEmpty ? .empty : .success(subjects)
         } catch let failure as StudentDashboardFailure {
             guard subjectsGeneration == generation else { return }
+            if failure == .unauthorized { expireSession(); return }
+            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
             subjectsState = .failure(failure)
         } catch is CancellationError {
             guard subjectsGeneration == generation else { return }
@@ -127,6 +131,9 @@ final class StudentDashboardViewModel: ObservableObject {
     }
 
     func load(context: StudentDashboardContext) async {
+#if DEBUG
+        await StudentDashboardRefreshTestMarker.recordIfEnabled(stage: "view-model")
+#endif
         dashboardRequestTask?.cancel()
         loadGeneration &+= 1
         let generation = loadGeneration
@@ -141,6 +148,8 @@ final class StudentDashboardViewModel: ObservableObject {
             state = dashboard.enrollments.isEmpty ? .empty(dashboard) : .success(dashboard)
         } catch let failure as StudentDashboardFailure {
             guard loadGeneration == generation else { return }
+            if failure == .unauthorized { expireSession(); return }
+            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
             state = .failure(failure)
         } catch is CancellationError {
             guard loadGeneration == generation else { return }
@@ -166,6 +175,8 @@ final class StudentDashboardViewModel: ObservableObject {
             scheduleState = entries.isEmpty ? .empty : .success(entries)
         } catch let failure as StudentDashboardFailure {
             guard scheduleGeneration == generation else { return }
+            if failure == .unauthorized { expireSession(); return }
+            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
             scheduleState = .failure(failure)
         } catch is CancellationError {
             guard scheduleGeneration == generation else { return }
@@ -191,6 +202,8 @@ final class StudentDashboardViewModel: ObservableObject {
             gradesState = grades.items.isEmpty ? .empty(grades) : .success(grades)
         } catch let failure as StudentDashboardFailure {
             guard gradesGeneration == generation else { return }
+            if failure == .unauthorized { expireSession(); return }
+            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
             gradesState = .failure(failure)
         } catch is CancellationError {
             guard gradesGeneration == generation else { return }
@@ -216,6 +229,8 @@ final class StudentDashboardViewModel: ObservableObject {
             attendanceState = attendance.items.isEmpty ? .empty(attendance) : .success(attendance)
         } catch let failure as StudentDashboardFailure {
             guard attendanceGeneration == generation else { return }
+            if failure == .unauthorized { expireSession(); return }
+            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
             attendanceState = .failure(failure)
         } catch is CancellationError {
             guard attendanceGeneration == generation else { return }
@@ -248,6 +263,8 @@ final class StudentDashboardViewModel: ObservableObject {
             subjectDetailState = .success(detail)
         } catch let failure as StudentDashboardFailure {
             guard subjectDetailGeneration == generation else { return }
+            if failure == .unauthorized { expireSession(); return }
+            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
             subjectDetailState = .failure(failure)
         } catch is CancellationError {
             guard subjectDetailGeneration == generation else { return }
@@ -271,5 +288,39 @@ final class StudentDashboardViewModel: ObservableObject {
         scheduleRequestTask = nil
         gradesRequestTask = nil
         attendanceRequestTask = nil
+    }
+
+    private func expireSession() {
+        guard !sessionExpired else { return }
+        sessionExpired = true
+        cancelRequests()
+        loadGeneration &+= 1
+        subjectsGeneration &+= 1
+        subjectDetailGeneration &+= 1
+        scheduleGeneration &+= 1
+        gradesGeneration &+= 1
+        attendanceGeneration &+= 1
+        state = .idle
+        subjectsState = .idle
+        subjectDetailState = .idle
+        scheduleState = .idle
+        gradesState = .idle
+        attendanceState = .idle
+    }
+
+    private func clearAcademicDataAfterStorageFailure() {
+        cancelRequests()
+        loadGeneration &+= 1
+        subjectsGeneration &+= 1
+        subjectDetailGeneration &+= 1
+        scheduleGeneration &+= 1
+        gradesGeneration &+= 1
+        attendanceGeneration &+= 1
+        state = .failure(.secureStorage)
+        subjectsState = .idle
+        subjectDetailState = .idle
+        scheduleState = .idle
+        gradesState = .idle
+        attendanceState = .idle
     }
 }

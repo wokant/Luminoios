@@ -81,7 +81,7 @@ nonisolated enum HTTPClientError: Error, Sendable {
             case 401:
                 refreshing ? .sessionExpired : .unauthorized
             case 403:
-                .unauthorized
+                refreshing ? .server(statusCode: statusCode) : .unauthorized
             case 429:
                 .rateLimited
             default:

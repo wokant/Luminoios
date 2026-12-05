@@ -210,6 +210,8 @@ nonisolated enum StudentDashboardFailure: Error, Equatable, Sendable {
     case institutionAccessDenied
     case invalidAcademicYear
     case server
+    case rateLimited
+    case secureStorage
     case unexpected
 }
 

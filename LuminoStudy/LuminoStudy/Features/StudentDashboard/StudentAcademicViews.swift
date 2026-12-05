@@ -137,6 +137,8 @@ struct StudentGradesView: View {
         case .unauthorized: copy("Tu sesión ya no está disponible. Vuelve a iniciar sesión.", "Your session is no longer available. Sign in again.")
         case .institutionAccessDenied: copy("No tienes acceso a esta institución.", "You do not have access to this institution.")
         case .invalidAcademicYear: copy("No se pudo cargar el año académico seleccionado.", "The selected academic year could not be loaded.")
+        case .rateLimited: copy("Se alcanzó el límite de solicitudes. Espera un momento e inténtalo de nuevo.", "Too many requests. Wait a moment and try again.")
+        case .secureStorage: copy("Por seguridad, no podemos confirmar el estado de la sesión. Inténtalo de nuevo más tarde.", "For your security, we couldn't confirm the session state. Try again later.")
         case .server, .unexpected: copy("Inténtalo de nuevo más tarde.", "Try again later.")
         }
     }
@@ -309,6 +311,8 @@ struct StudentAttendanceView: View {
         case .unauthorized: copy("Tu sesión ya no está disponible. Vuelve a iniciar sesión.", "Your session is no longer available. Sign in again.")
         case .institutionAccessDenied: copy("No tienes acceso a esta institución.", "You do not have access to this institution.")
         case .invalidAcademicYear: copy("No se pudo cargar el año académico seleccionado.", "The selected academic year could not be loaded.")
+        case .rateLimited: copy("Se alcanzó el límite de solicitudes. Espera un momento e inténtalo de nuevo.", "Too many requests. Wait a moment and try again.")
+        case .secureStorage: copy("Por seguridad, no podemos confirmar el estado de la sesión. Inténtalo de nuevo más tarde.", "For your security, we couldn't confirm the session state. Try again later.")
         case .server, .unexpected: copy("Inténtalo de nuevo más tarde.", "Try again later.")
         }
     }

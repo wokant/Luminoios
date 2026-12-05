@@ -154,6 +154,14 @@ final class AppRouter: ObservableObject {
         onLogoutAllRequested?()
     }
 
+    func sessionExpiredFromPortal() {
+        guard route == .portal else { return }
+        onSessionExpired?()
+        if route != .login {
+            authenticationDidChange(nil)
+        }
+    }
+
     func sessionEndingFailed(message: String, action: SessionEndingAction) {
         guard snapshot != nil else {
             route = .login

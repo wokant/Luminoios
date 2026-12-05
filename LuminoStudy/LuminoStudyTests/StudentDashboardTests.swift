@@ -53,6 +53,116 @@ struct StudentDashboardTests {
     }
 
     @Test
+    func expiredDashboardRequestRefreshesOnceAndRetriesWithRotatedBearer() async throws {
+        DashboardStubURLProtocol.setResponses([
+            (401, #"{"statusCode":401,"message":"Unauthorized"}"#),
+            (200, Self.emptyDashboardJSON),
+        ])
+        let authentication = RotatingDashboardAuthenticationRepository()
+        let repository = try makeRepository(authenticationRepository: authentication)
+
+        let result = try await repository.load(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+
+        #expect(result.student.firstName == "Synthetic")
+        #expect(await authentication.refreshCount() == 1)
+        #expect(await authentication.invalidatedTokens().isEmpty)
+        let requests = DashboardStubURLProtocol.capturedRequests()
+        #expect(requests.count == 2)
+        #expect(requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-expired-access-token")
+        #expect(requests[1].value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-refreshed-access-token")
+    }
+
+    @Test
+    func forbiddenAcademicRequestDoesNotRefresh() async throws {
+        DashboardStubURLProtocol.setResponse(statusCode: 403, body: #"{"statusCode":403}"#)
+        let authentication = RotatingDashboardAuthenticationRepository()
+        let repository = try makeRepository(authenticationRepository: authentication)
+
+        do {
+            _ = try await repository.load(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+            Issue.record("Expected institution authorization to fail")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .institutionAccessDenied)
+        }
+        #expect(await authentication.refreshCount() == 0)
+        #expect(DashboardStubURLProtocol.capturedRequests().count == 1)
+    }
+
+    @Test
+    func retryUnauthorizedInvalidatesOnlyTheStillCurrentSession() async throws {
+        DashboardStubURLProtocol.setResponses([
+            (401, #"{"statusCode":401}"#),
+            (401, #"{"statusCode":401}"#),
+        ])
+        let authentication = RotatingDashboardAuthenticationRepository()
+        let repository = try makeRepository(authenticationRepository: authentication)
+
+        do {
+            _ = try await repository.load(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+            Issue.record("Expected the single retry to remain unauthorized")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .unauthorized)
+        }
+
+        #expect(await authentication.refreshCount() == 1)
+        #expect(await authentication.invalidatedTokens() == ["synthetic-refreshed-access-token"])
+        #expect(DashboardStubURLProtocol.capturedRequests().count == 2)
+    }
+
+    @Test
+    func transientRefreshErrorRemainsRetryableInsteadOfBecomingUnauthorized() async throws {
+        DashboardStubURLProtocol.setResponse(statusCode: 401, body: #"{"statusCode":401}"#)
+        let authentication = RotatingDashboardAuthenticationRepository(refreshError: .networkUnavailable)
+        let repository = try makeRepository(authenticationRepository: authentication)
+
+        do {
+            _ = try await repository.load(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+            Issue.record("Expected transient refresh failure")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .networkUnavailable)
+        }
+
+        #expect(await authentication.refreshCount() == 1)
+        #expect(await authentication.invalidatedTokens().isEmpty)
+        #expect(DashboardStubURLProtocol.capturedRequests().count == 1)
+    }
+
+    @Test
+    func failedSecureInvalidationIsNotFlattenedToUnauthorized() async throws {
+        DashboardStubURLProtocol.setResponses([
+            (401, #"{"statusCode":401}"#),
+            (401, #"{"statusCode":401}"#),
+        ])
+        let authentication = RotatingDashboardAuthenticationRepository(invalidationError: .secureStorage)
+        let repository = try makeRepository(authenticationRepository: authentication)
+
+        do {
+            _ = try await repository.load(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+            Issue.record("Expected secure storage failure to propagate")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .secureStorage)
+        }
+
+        #expect(await authentication.refreshCount() == 1)
+        #expect(await authentication.invalidatedTokens() == ["synthetic-refreshed-access-token"])
+    }
+
+    @Test @MainActor
+    func unauthorizedScheduleRequestClearsAcademicStatesAndSignalsSessionExpiry() async {
+        let viewModel = StudentDashboardViewModel(repository: UnauthorizedScheduleDashboardRepository())
+
+        await viewModel.loadSchedule(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+
+        #expect(viewModel.sessionExpired)
+        #expect(viewModel.state == .idle)
+        #expect(viewModel.subjectsState == .idle)
+        #expect(viewModel.subjectDetailState == .idle)
+        #expect(viewModel.scheduleState == .idle)
+        #expect(viewModel.gradesState == .idle)
+        #expect(viewModel.attendanceState == .idle)
+    }
+
+    @Test
     func subjectDetailUsesAuthenticatedSchoolContextAndMapsPublishedAcademicData() async throws {
         DashboardStubURLProtocol.setResponse(statusCode: 200, body: Self.subjectDetailJSON)
         let repository = try makeRepository()
@@ -304,6 +414,35 @@ struct StudentDashboardTests {
         #expect(viewModel.state == .idle)
     }
 
+    @Test @MainActor
+    func ignoresNonCooperativeDashboardResponseFromPreviousContext() async {
+        let repository = NonCooperativeDashboardRepository()
+        let viewModel = StudentDashboardViewModel(repository: repository)
+        let oldContext = StudentDashboardContext(schoolId: "synthetic-old-school", academicYearId: nil)
+        let newContext = StudentDashboardContext(schoolId: "synthetic-new-school", academicYearId: nil)
+        let oldDashboard = Self.dashboard(schoolName: "Synthetic Old School")
+        let newDashboard = Self.dashboard(schoolName: "Synthetic New School")
+
+        let oldRequest = Task { await viewModel.load(context: oldContext) }
+        await repository.waitUntilRequested(schoolID: oldContext.schoolId)
+        viewModel.clear()
+
+        await repository.setImmediateResult(newDashboard, for: newContext.schoolId)
+        await viewModel.load(context: newContext)
+        #expect(viewModel.state == .empty(newDashboard))
+
+        await repository.complete(oldDashboard, for: oldContext.schoolId)
+        await oldRequest.value
+        #expect(viewModel.state == .empty(newDashboard))
+    }
+
+    private static func dashboard(schoolName: String) -> StudentDashboard {
+        StudentDashboard(
+            student: StudentDashboardProfile(firstName: "Synthetic", lastName: "Student", schoolName: schoolName, isActive: true),
+            enrollments: [], subjects: [], schedule: [], tasks: [], events: [], grades: [], gradeSummaries: []
+        )
+    }
+
     @Test(.enabled(if: Self.liveBackendContextConfigured, "requires synthetic live backend context")) @MainActor
     func liveBackendResponseMapsThroughNetworkingRepositoryAndViewModel() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -458,6 +597,10 @@ struct StudentDashboardTests {
     }
 
     private func makeRepository() throws -> StudentDashboardRemoteRepository {
+        try makeRepository(authenticationRepository: StaticDashboardAuthenticationRepository())
+    }
+
+    private func makeRepository(authenticationRepository: any AuthenticationRepository) throws -> StudentDashboardRemoteRepository {
         let configuration = try APIConfiguration(
             environment: .development,
             baseURL: URL(string: "http://127.0.0.1:43210/api/v1")!
@@ -467,7 +610,7 @@ struct StudentDashboardTests {
         let client = URLSessionHTTPClient(configuration: configuration, session: URLSession(configuration: sessionConfiguration))
         return StudentDashboardRemoteRepository(
             httpClient: client,
-            authenticationRepository: StaticDashboardAuthenticationRepository()
+            authenticationRepository: authenticationRepository
         )
     }
 
@@ -580,6 +723,41 @@ private struct StaticDashboardRepository: StudentDashboardRepository {
     func load(context: StudentDashboardContext) async throws -> StudentDashboard { try result.get() }
 }
 
+private actor NonCooperativeDashboardRepository: StudentDashboardRepository {
+    private var pending: [String: CheckedContinuation<StudentDashboard, Never>] = [:]
+    private var startedWaiters: [String: CheckedContinuation<Void, Never>] = [:]
+    private var immediateResults: [String: StudentDashboard] = [:]
+
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        if let immediate = immediateResults[context.schoolId] { return immediate }
+        return await withCheckedContinuation { continuation in
+            pending[context.schoolId] = continuation
+            startedWaiters.removeValue(forKey: context.schoolId)?.resume()
+        }
+    }
+
+    func waitUntilRequested(schoolID: String) async {
+        guard pending[schoolID] == nil else { return }
+        await withCheckedContinuation { continuation in
+            startedWaiters[schoolID] = continuation
+        }
+    }
+
+    func setImmediateResult(_ dashboard: StudentDashboard, for schoolID: String) {
+        immediateResults[schoolID] = dashboard
+    }
+
+    func complete(_ dashboard: StudentDashboard, for schoolID: String) {
+        pending.removeValue(forKey: schoolID)?.resume(returning: dashboard)
+    }
+
+    func loadSubjects(context: StudentDashboardContext) async throws -> [StudentDashboardSubject] { [] }
+    func loadSubjectDetail(context: StudentDashboardContext, assignmentId: String) async throws -> StudentSubjectDetail { throw StudentDashboardFailure.unexpected }
+    func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] { [] }
+    func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades { throw StudentDashboardFailure.unexpected }
+    func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance { throw StudentDashboardFailure.unexpected }
+}
+
 private struct StaticAcademicDashboardRepository: StudentDashboardRepository {
     let grades: Result<StudentGrades, StudentDashboardFailure>
     let attendance: Result<StudentAttendance, StudentDashboardFailure>
@@ -587,6 +765,43 @@ private struct StaticAcademicDashboardRepository: StudentDashboardRepository {
     func load(context: StudentDashboardContext) async throws -> StudentDashboard { throw StudentDashboardFailure.unexpected }
     func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades { try grades.get() }
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance { try attendance.get() }
+}
+
+private struct UnauthorizedScheduleDashboardRepository: StudentDashboardRepository {
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard { throw StudentDashboardFailure.unexpected }
+    func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] { throw StudentDashboardFailure.unauthorized }
+}
+
+private actor RotatingDashboardAuthenticationRepository: AuthenticationRepository {
+    private var refreshes = 0
+    private var invalidated: [String] = []
+    private let refreshError: AuthenticationError?
+    private let invalidationError: AuthenticationError?
+
+    init(refreshError: AuthenticationError? = nil, invalidationError: AuthenticationError? = nil) {
+        self.refreshError = refreshError
+        self.invalidationError = invalidationError
+    }
+
+    func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot { throw AuthenticationError.noActiveSession }
+    func restoreSession() async throws -> AuthenticatedUserSnapshot? { nil }
+    func currentUser() async -> AuthenticatedUserSnapshot? { nil }
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot { throw AuthenticationError.noActiveSession }
+    func validAccessToken() async throws -> String { "synthetic-expired-access-token" }
+    func refreshAccessToken(afterUnauthorizedAccessToken token: String) async throws -> String {
+        refreshes += 1
+        #expect(token == "synthetic-expired-access-token")
+        if let refreshError { throw refreshError }
+        return "synthetic-refreshed-access-token"
+    }
+    func invalidateSession(ifAccessToken token: String) async throws {
+        invalidated.append(token)
+        if let invalidationError { throw invalidationError }
+    }
+    func logout() async throws {}
+    func logoutAll() async throws {}
+    func refreshCount() -> Int { refreshes }
+    func invalidatedTokens() -> [String] { invalidated }
 }
 
 private struct StaticDashboardAuthenticationRepository: AuthenticationRepository {
@@ -639,7 +854,9 @@ private final class DashboardStubURLProtocol: URLProtocol, @unchecked Sendable {
 
     nonisolated(unsafe) private static let lock = NSLock()
     nonisolated(unsafe) private static var response = StubResponse(statusCode: 200, body: Data())
+    nonisolated(unsafe) private static var responseQueue: [StubResponse] = []
     nonisolated(unsafe) private static var lastCapturedRequest: URLRequest?
+    nonisolated(unsafe) private static var captured: [URLRequest] = []
     nonisolated(unsafe) private static var holdResponse = false
     nonisolated(unsafe) private static var requestStarted = DispatchSemaphore(value: 0)
     nonisolated(unsafe) private static var requestStopped = DispatchSemaphore(value: 0)
@@ -648,7 +865,19 @@ private final class DashboardStubURLProtocol: URLProtocol, @unchecked Sendable {
     static func setResponse(statusCode: Int, body: String) {
         lock.lock()
         response = StubResponse(statusCode: statusCode, body: Data(body.utf8))
+        responseQueue = []
         lastCapturedRequest = nil
+        captured = []
+        holdResponse = false
+        lock.unlock()
+    }
+
+    static func setResponses(_ responses: [(Int, String)]) {
+        lock.lock()
+        responseQueue = responses.map { StubResponse(statusCode: $0.0, body: Data($0.1.utf8)) }
+        if let first = responseQueue.first { response = first }
+        lastCapturedRequest = nil
+        captured = []
         holdResponse = false
         lock.unlock()
     }
@@ -698,15 +927,22 @@ private final class DashboardStubURLProtocol: URLProtocol, @unchecked Sendable {
         return lastCapturedRequest
     }
 
+    static func capturedRequests() -> [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return captured
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         Self.lock.lock()
-        let stub = Self.response
+        let stub = Self.responseQueue.isEmpty ? Self.response : Self.responseQueue.removeFirst()
         let shouldHold = Self.holdResponse
         let startedSignal = Self.requestStarted
         Self.lastCapturedRequest = request
+        Self.captured.append(request)
         Self.lock.unlock()
 
         if shouldHold {

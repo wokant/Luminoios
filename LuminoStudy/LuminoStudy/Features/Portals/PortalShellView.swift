@@ -53,6 +53,10 @@ struct PortalShellView: View {
             selectedTab = context.flatMap { tabs(for: $0.role).first?.title } ?? ""
             studentDashboardViewModel.clear()
         }
+        .onChange(of: studentDashboardViewModel.sessionExpired) { _, expired in
+            guard expired else { return }
+            router.sessionExpiredFromPortal()
+        }
         .alert("Cerrar todas las sesiones", isPresented: $showsLogoutAllConfirmation) {
             Button("Cancelar", role: .cancel) { }
             Button("Cerrar todas las sesiones", role: .destructive) {
