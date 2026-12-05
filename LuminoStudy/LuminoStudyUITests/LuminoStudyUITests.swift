@@ -29,6 +29,186 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveStudentScheduleScreenUsesRealMobileSessionAndCapturesEvidence() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            XCTFail("The isolated loopback backend and synthetic student credentials are required")
+            return
+        }
+
+        let app = XCUIApplication()
+        var loginAttempted = false
+        defer {
+            if loginAttempted { _ = logoutLiveSessionIfPresent(app) }
+        }
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        loginAttempted = true
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let firstInstitution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(firstInstitution.waitForExistence(timeout: 5))
+            firstInstitution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let studentRole = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(studentRole.waitForExistence(timeout: 5))
+            studentRole.tap()
+        }
+
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        let dashboardStudentName = app.staticTexts["studentDashboardStudentName"]
+        XCTAssertTrue(dashboardStudentName.waitForExistence(timeout: 30))
+        XCTAssertEqual(dashboardStudentName.label, "Synthetic Mobile Student")
+
+        let scheduleTab = app.tabBars.buttons["Horario"]
+        XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10))
+        scheduleTab.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentSchedule"].waitForExistence(timeout: 20))
+
+        let previousScheduleDay = app.buttons["studentSchedulePreviousDay"]
+        XCTAssertTrue(previousScheduleDay.waitForExistence(timeout: 5))
+        let expectedSubject = app.staticTexts["Synthetic Mobile Mathematics"]
+        let expectedRoom = app.staticTexts["Synthetic Mobile Room 9A"]
+        for _ in 0..<7 where !expectedRoom.exists {
+            previousScheduleDay.tap()
+        }
+        XCTAssertTrue(expectedSubject.waitForExistence(timeout: 10), "The live schedule must contain the synthetic assigned subject")
+        XCTAssertTrue(expectedRoom.waitForExistence(timeout: 10), "The live schedule must contain the assigned synthetic room")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule")
+    }
+
+    @MainActor
+    func testScheduleInterfaceMatrixAndLiveRetryToEmptyState() throws {
+        let originalAppearance = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = originalAppearance }
+
+        for language in ["es", "en"] {
+            for appearance in ["light", "dark"] {
+                let app = XCUIApplication()
+                launch(app, scenario: "student", language: language, appearance: appearance, dashboardFixture: true)
+                signInToFixture(app)
+
+                let scheduleTab = app.tabBars.buttons[language == "en" ? "Schedule" : "Horario"]
+                XCTAssertTrue(scheduleTab.waitForExistence(timeout: 5))
+                scheduleTab.tap()
+                let schedule = app.descendants(matching: .any)["studentSchedule"]
+                XCTAssertTrue(schedule.waitForExistence(timeout: 5))
+
+                let monday = language == "en" ? "Monday" : "lunes"
+                let tuesday = language == "en" ? "Tuesday" : "martes"
+                let previousDay = app.buttons["studentSchedulePreviousDay"]
+                XCTAssertTrue(previousDay.waitForExistence(timeout: 5))
+                for _ in 0..<7 where !app.staticTexts[monday].exists {
+                    previousDay.tap()
+                }
+                XCTAssertTrue(app.staticTexts[monday].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].exists)
+                app.buttons["studentScheduleNextDay"].tap()
+                XCTAssertTrue(app.staticTexts[tuesday].waitForExistence(timeout: 5))
+                let emptyDay = language == "en"
+                    ? "No classes are scheduled for this day."
+                    : "No hay clases programadas para este día."
+                XCTAssertTrue(app.staticTexts[emptyDay].waitForExistence(timeout: 5))
+                app.buttons["studentSchedulePreviousDay"].tap()
+                XCTAssertTrue(app.staticTexts[monday].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].exists)
+
+                attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule-\(language)-\(appearance)")
+                app.terminate()
+            }
+        }
+        XCUIDevice.shared.appearance = originalAppearance
+
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            XCTFail("The isolated loopback backend and synthetic student credentials are required")
+            return
+        }
+
+        let app = XCUIApplication()
+        var loginAttempted = false
+        defer {
+            if loginAttempted { _ = logoutLiveSessionIfPresent(app) }
+        }
+        app.launchArguments += ["-AppleLanguages", "(es)", "-AppleLocale", "es_CO"]
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        loginAttempted = true
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let firstInstitution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(firstInstitution.waitForExistence(timeout: 5))
+            firstInstitution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let studentRole = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(studentRole.waitForExistence(timeout: 5))
+            studentRole.tap()
+        }
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Student"].waitForExistence(timeout: 30))
+
+        let scheduleTab = app.tabBars.buttons["Horario"]
+        XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10))
+        scheduleTab.tap()
+        let loading = app.descendants(matching: .any)
+            .matching(NSPredicate(
+                format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+                "Cargando horario",
+                "Loading schedule"
+            ))
+            .firstMatch
+        XCTAssertTrue(loading.waitForExistence(timeout: 5), "The live request should expose its loading state before the controlled 503")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule-loading")
+
+        let errorMessage = app.staticTexts["No se pudo cargar el horario"]
+        XCTAssertTrue(errorMessage.waitForExistence(timeout: 15), "A recoverable synthetic 503 should show the Schedule error state")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule-http-503")
+        let retryButton = app.buttons["Reintentar"]
+        XCTAssertTrue(retryButton.exists)
+        retryButton.tap()
+
+        let emptySchedule = app.staticTexts["No hay horarios disponibles."]
+        XCTAssertTrue(emptySchedule.waitForExistence(timeout: 20), "Retry should load the empty schedule returned by the synthetic Backend")
+        XCTAssertTrue(app.buttons["portalContextMenu"].exists, "A schedule 503 must preserve the authenticated context")
+        XCTAssertTrue(app.tabBars.buttons["Horario"].exists, "The authenticated student portal should remain on Schedule after retry")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule-empty-after-retry")
+    }
+
+    @MainActor
     func testLiveStudentPortalScreensUseRealMobileSessionAndCaptureEvidence() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
