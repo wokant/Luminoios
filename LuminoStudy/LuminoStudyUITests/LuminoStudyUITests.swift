@@ -51,6 +51,145 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testDiagnosticAttendanceLoadingAccessibilityDuringFilteredRequest() throws {
+        let app = try launchLiveAttendanceStudent()
+        defer {
+            _ = logoutLiveSessionIfPresent(app)
+            app.terminate()
+        }
+
+        let attendanceLink = app.buttons["studentDashboardOpenAttendance"]
+        XCTAssertTrue(attendanceLink.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile School"].exists)
+        attendanceLink.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Ausente"].exists || app.staticTexts["Absent"].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic attendance note."].exists)
+        let dateLabels = app.staticTexts.matching(identifier: "studentAttendanceDate").allElementsBoundByIndex.map(\.label)
+        XCTAssertTrue(
+            dateLabels.contains { $0.localizedCaseInsensitiveContains("2 dic") || $0.localizedCaseInsensitiveContains("Dec 2") },
+            "Attendance must display the fixture's civil date December 2, 2026"
+        )
+
+        let periodPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Attendance Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+
+        Thread.sleep(forTimeInterval: 0.5)
+        let allowedIdentifiers: Set<String> = [
+            "studentAttendance", "studentAttendancePeriodFilter", "studentAttendanceLoadingIndicator",
+            "studentAttendanceDate", "studentAttendanceRetry",
+        ]
+        let allowedLabels: Set<String> = [
+            "Actualizando asistencia…", "Updating attendance…", "Cargando asistencia…", "Loading attendance…",
+            "Synthetic Attendance Period 1", "Synthetic Attendance Mathematics", "Ausente", "Absent",
+        ]
+        let allowedRoles: Set<String> = [
+            "StaticText", "Other", "Picker", "Button", "ScrollView", "ProgressIndicator", "ActivityIndicator",
+        ]
+        let allElements = app.descendants(matching: .any)
+        var accessibleAttendanceNodes: [[String: String]] = []
+        for identifier in allowedIdentifiers {
+            let element = allElements.matching(identifier: identifier).firstMatch
+            guard element.exists else { continue }
+            let role = String(describing: element.elementType)
+            guard allowedRoles.contains(role) else { continue }
+            accessibleAttendanceNodes.append([
+                "role": role,
+                "label": allowedLabels.contains(element.label) ? element.label : "",
+                "identifier": identifier,
+            ])
+        }
+        for label in allowedLabels {
+            let element = allElements.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            guard element.exists else { continue }
+            let role = String(describing: element.elementType)
+            guard allowedRoles.contains(role) else { continue }
+            accessibleAttendanceNodes.append([
+                "role": role,
+                "label": label,
+                "identifier": allowedIdentifiers.contains(element.identifier) ? element.identifier : "",
+            ])
+        }
+        let snapshot = try JSONSerialization.data(withJSONObject: accessibleAttendanceNodes, options: [.sortedKeys])
+        print("ATTENDANCE_A11Y_DIAGNOSTIC=" + String(decoding: snapshot, as: UTF8.self))
+
+        Thread.sleep(forTimeInterval: 6.5)
+        XCTAssertTrue(periodPicker.label.contains("Synthetic Attendance Period 1"))
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].exists)
+        XCTAssertTrue(app.staticTexts["Ausente"].exists || app.staticTexts["Absent"].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic attendance note."].exists)
+    }
+
+    @MainActor
+    func testLiveStudentAttendancePeriodSelectionFiltersAndCapturesEvidence() throws {
+        let app = try launchLiveAttendanceStudent()
+        defer {
+            _ = logoutLiveSessionIfPresent(app)
+            app.terminate()
+        }
+
+        let attendanceLink = app.buttons["studentDashboardOpenAttendance"]
+        XCTAssertTrue(attendanceLink.waitForExistence(timeout: 20))
+        attendanceLink.tap()
+
+        let attendanceScreen = app.descendants(matching: .any)["studentAttendance"]
+        XCTAssertTrue(attendanceScreen.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Ausente"].exists || app.staticTexts["Absent"].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic attendance note."].exists)
+        let attendanceDates = app.staticTexts.matching(identifier: "studentAttendanceDate")
+        XCTAssertTrue(attendanceDates.firstMatch.waitForExistence(timeout: 5))
+        let renderedDateLabels = attendanceDates.allElementsBoundByIndex.map(\.label)
+        let civilDateLabels = renderedDateLabels.filter { $0.contains("2026") }
+        XCTAssertFalse(civilDateLabels.isEmpty, "The attendance civil date must be exposed to UI automation")
+        XCTAssertTrue(civilDateLabels.allSatisfy { $0.contains("2") && !$0.contains(":") }, "Attendance is a civil date and must show December 2 without an artificial time")
+        XCTAssertTrue(civilDateLabels.allSatisfy { !$0.localizedCaseInsensitiveContains("dec 1") && !$0.localizedCaseInsensitiveContains("1 dic") })
+
+        let periodPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Attendance Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+
+        XCTAssertTrue(
+            periodPicker.waitForExistence(timeout: 5),
+            "The selected attendance period must remain visible while the filtered request is in flight"
+        )
+        XCTAssertTrue(
+            periodPicker.label.contains("Synthetic Attendance Period 1"),
+            "The Picker button label must expose the selected attendance period"
+        )
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-attendance-loading-period-selected")
+        let retry = app.buttons.matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@ OR label == %@",
+                "studentAttendanceRetry",
+                "Reintentar",
+                "Retry"
+            )
+        ).firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 20), "The filtered request must encounter the controlled HTTP 503.")
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-attendance-http-503")
+        retry.tap()
+        XCTAssertTrue(
+            periodPicker.waitForExistence(timeout: 5),
+            "Retry must restore the selected filter while the original query is repeated"
+        )
+        XCTAssertTrue(
+            periodPicker.label.contains("Synthetic Attendance Period 1"),
+            "The selected period label must remain visible after Retry"
+        )
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic attendance note."].exists)
+        attachLiveScreenshot(app, name: "LS-SP01-UI-ios-attendance-period-filtered")
+    }
+
+    @MainActor
     func testLiveStudentGradesRetryAfterServiceUnavailable() throws {
         let app = try launchLiveGradesStudent()
         defer { _ = logoutLiveSessionIfPresent(app) }
@@ -104,6 +243,48 @@ final class LuminoStudyUITests: XCTestCase {
             student.tap()
         }
         XCTAssertTrue(app.descendants(matching: .any)["portalContextMenu"].waitForExistence(timeout: 30))
+        return app
+    }
+
+    @MainActor
+    private func launchLiveAttendanceStudent() throws -> XCUIApplication {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            throw XCTSkip("The run-owned loopback Backend and synthetic student credentials are required")
+        }
+
+        let app = XCUIApplication()
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let institution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(institution.waitForExistence(timeout: 5))
+            institution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let student = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(student.waitForExistence(timeout: 5))
+            student.tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["portalContextMenu"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Student"].waitForExistence(timeout: 20))
         return app
     }
 
