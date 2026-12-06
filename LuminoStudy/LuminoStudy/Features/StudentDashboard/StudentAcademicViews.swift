@@ -164,15 +164,29 @@ struct StudentAttendanceView: View {
     @Environment(\.locale) private var locale
     @ObservedObject var viewModel: StudentDashboardViewModel
     let context: StudentDashboardContext
-    @State private var selectedPeriodId = ""
+    let contextGeneration: UUID
+    @State private var presentationState = StudentAttendancePresentationState()
 
     var body: some View {
         Group {
             switch viewModel.attendanceState {
-            case .idle, .loading:
-                ProgressView(copy("Cargando asistencia…", "Loading attendance…"))
+            case .idle:
+                attendanceLoadingIndicator(copy("Cargando asistencia…", "Loading attendance…"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tint(LuminoColors.loadingIndicator(for: colorScheme))
+            case .loading:
+                if let attendance = presentationState.retainedAttendance {
+                    attendanceContent(attendance)
+                        .overlay(alignment: .top) {
+                            attendanceLoadingIndicator(copy("Actualizando asistencia…", "Updating attendance…"))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(.top, 8)
+                        }
+                } else {
+                    attendanceLoadingIndicator(copy("Cargando asistencia…", "Loading attendance…"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             case .success(let attendance):
                 attendanceContent(attendance)
             case .empty(let attendance):
@@ -184,20 +198,34 @@ struct StudentAttendanceView: View {
         .background(LuminoColors.canvas(for: colorScheme))
         .navigationTitle(copy("Asistencia", "Attendance"))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: context.schoolId) {
-            await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: selectedPeriodId.isEmpty ? nil : selectedPeriodId))
+        .onChange(of: viewModel.attendanceState) { _, state in
+            presentationState.retainLoadedAttendance(from: state)
         }
-        .onChange(of: selectedPeriodId) { _, periodId in
+        .task(id: contextGeneration) {
+            presentationState.activate(contextGeneration: contextGeneration)
+            await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: presentationState.selectedPeriodId.isEmpty ? nil : presentationState.selectedPeriodId))
+        }
+        .onChange(of: presentationState.selectedPeriodId) { _, periodId in
             Task { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: periodId.isEmpty ? nil : periodId)) }
         }
         .accessibilityIdentifier("studentAttendance")
+    }
+
+    private func attendanceLoadingIndicator(_ label: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .accessibilityHidden(true)
+            Text(label)
+                .accessibilityIdentifier("studentAttendanceLoadingIndicator")
+        }
+            .tint(LuminoColors.loadingIndicator(for: colorScheme))
     }
 
     private func attendanceContent(_ attendance: StudentAttendance) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !attendance.periods.isEmpty {
-                    Picker(copy("Periodo académico", "Academic period"), selection: $selectedPeriodId) {
+                    Picker(copy("Periodo académico", "Academic period"), selection: $presentationState.selectedPeriodId) {
                         Text(copy("Todos los periodos", "All periods")).tag("")
                         ForEach(attendance.periods) { period in Text(period.name).tag(period.id) }
                     }
@@ -218,8 +246,9 @@ struct StudentAttendanceView: View {
                 ForEach(attendance.items) { item in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(StudentDashboardFormatting.dateOrDateTime(item.attendanceDate, locale: locale))
+                            Text(StudentDashboardFormatting.civilDate(item.attendanceDate, locale: locale))
                                 .font(.headline)
+                                .accessibilityIdentifier("studentAttendanceDate")
                             Spacer(minLength: 8)
                             Text(statusLabel(item.status))
                                 .font(.subheadline.weight(.semibold))
@@ -247,7 +276,7 @@ struct StudentAttendanceView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
-        .refreshable { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: selectedPeriodId.isEmpty ? nil : selectedPeriodId)) }
+        .refreshable { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: presentationState.selectedPeriodId.isEmpty ? nil : presentationState.selectedPeriodId)) }
     }
 
     private func emptyState(_ attendance: StudentAttendance) -> some View {
@@ -267,7 +296,7 @@ struct StudentAttendanceView: View {
             Text(message(for: failure))
         } actions: {
             Button(copy("Reintentar", "Retry")) {
-                Task { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: selectedPeriodId.isEmpty ? nil : selectedPeriodId)) }
+                Task { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: presentationState.selectedPeriodId.isEmpty ? nil : presentationState.selectedPeriodId)) }
             }
             .buttonStyle(.borderedProminent)
             .tint(LuminoColors.academicInteraction)
@@ -319,5 +348,27 @@ struct StudentAttendanceView: View {
 
     private func copy(_ spanish: String, _ english: String) -> String {
         locale.identifier.lowercased().hasPrefix("en") ? english : spanish
+    }
+}
+
+struct StudentAttendancePresentationState: Equatable {
+    private(set) var contextGeneration: UUID?
+    var selectedPeriodId = ""
+    private(set) var retainedAttendance: StudentAttendance?
+
+    mutating func activate(contextGeneration: UUID) {
+        guard self.contextGeneration != contextGeneration else { return }
+        self.contextGeneration = contextGeneration
+        selectedPeriodId = ""
+        retainedAttendance = nil
+    }
+
+    mutating func retainLoadedAttendance(from state: StudentAttendanceViewState) {
+        switch state {
+        case .success(let attendance), .empty(let attendance):
+            retainedAttendance = attendance
+        case .idle, .loading, .failure:
+            break
+        }
     }
 }

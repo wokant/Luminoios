@@ -291,6 +291,59 @@ struct StudentDashboardTests {
         #expect(request.value(forHTTPHeaderField: "X-School-Id") == "synthetic-school")
     }
 
+    @Test
+    func attendancePresentationRetainsVisibleFilterAndClearsItForNewContext() {
+        let attendance = Self.presentationAttendance
+        let firstContext = UUID()
+        var presentation = StudentAttendancePresentationState()
+        presentation.activate(contextGeneration: firstContext)
+        presentation.selectedPeriodId = "synthetic-attendance-period"
+        presentation.retainLoadedAttendance(from: .success(attendance))
+
+        #expect(presentation.retainedAttendance == attendance)
+        #expect(presentation.selectedPeriodId == "synthetic-attendance-period")
+
+        presentation.activate(contextGeneration: UUID())
+        #expect(presentation.selectedPeriodId.isEmpty)
+        #expect(presentation.retainedAttendance == nil)
+    }
+
+    @Test @MainActor
+    func lateAttendanceResponseCannotRestoreThePreviousContext() async {
+        let repository = DeferredAttendanceRepository()
+        let viewModel = StudentDashboardViewModel(repository: repository)
+        let firstContext = StudentDashboardContext(schoolId: "synthetic-school-a", academicYearId: nil)
+        let secondContext = StudentDashboardContext(schoolId: "synthetic-school-b", academicYearId: nil)
+
+        let firstRequest = Task { await viewModel.loadAttendance(context: firstContext) }
+        await repository.waitUntilRequested(schoolID: firstContext.schoolId)
+        viewModel.clear()
+        let secondRequest = Task { await viewModel.loadAttendance(context: secondContext) }
+        await repository.waitUntilRequested(schoolID: secondContext.schoolId)
+
+        let secondAttendance = Self.presentationAttendance
+        let staleAttendance = StudentAttendance(
+            hasActiveEnrollment: true,
+            academicYearName: "Stale Context Year",
+            periods: [],
+            items: [StudentAttendanceItem(
+                id: "stale-context-record",
+                attendanceDate: "2026-11-30T00:00:00Z",
+                status: "PRESENT",
+                note: nil,
+                subjectName: "Stale Context Mathematics",
+                teacherName: "Stale Context Teacher"
+            )],
+            summary: StudentAttendanceSummary(total: 1, present: 1, absent: 0, late: 0, justified: 0, attendancePercentage: 100)
+        )
+        await repository.complete(secondAttendance, schoolID: secondContext.schoolId)
+        await secondRequest.value
+        await repository.complete(staleAttendance, schoolID: firstContext.schoolId)
+        await firstRequest.value
+
+        #expect(viewModel.attendanceState == .success(secondAttendance))
+    }
+
     @Test @MainActor
     func academicViewModelsRepresentEmptyFailureAndClearedStates() async {
         let emptyGrades = StudentGrades(hasActiveEnrollment: false, academicYearName: nil, periods: [], items: [], summaries: [])
@@ -333,6 +386,39 @@ struct StudentDashboardTests {
         #expect(spanishTime != "08:00:00")
         #expect(englishTime != "08:00:00")
         #expect(spanishTime != englishTime)
+    }
+
+    @Test @MainActor
+    func formatsAttendanceCivilDateWithoutApplyingDeviceTimezone() throws {
+        let rawDate = "2026-12-02T00:00:00.000Z"
+        let spanish = Locale(identifier: "es_CO")
+        let english = Locale(identifier: "en_US")
+
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        parser.dateFormat = "yyyy-MM-dd"
+        parser.isLenient = false
+        let utcMidnight = try #require(parser.date(from: "2026-12-02"))
+
+        let spanishExpected = DateFormatter()
+        spanishExpected.locale = spanish
+        spanishExpected.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        spanishExpected.dateStyle = .medium
+        spanishExpected.timeStyle = .none
+
+        let englishExpected = DateFormatter()
+        englishExpected.locale = english
+        englishExpected.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        englishExpected.dateStyle = .medium
+        englishExpected.timeStyle = .none
+
+        let spanishDate = StudentDashboardFormatting.civilDate(rawDate, locale: spanish)
+        let englishDate = StudentDashboardFormatting.civilDate(rawDate, locale: english)
+        #expect(spanishDate == spanishExpected.string(from: utcMidnight))
+        #expect(englishDate == englishExpected.string(from: utcMidnight))
+        #expect(!spanishDate.contains(":") && !englishDate.contains(":"))
+        #expect(StudentDashboardFormatting.civilDate("invalid-date", locale: english) == "invalid-date")
     }
 
     @Test
@@ -716,6 +802,27 @@ struct StudentDashboardTests {
       "summary": { "total": 4, "present": 3, "absent": 1, "late": 0, "justified": 0, "attendancePercentage": 75 }
     }
     """#
+
+    private static let presentationAttendance = StudentAttendance(
+        hasActiveEnrollment: true,
+        academicYearName: "Synthetic School Year 2026",
+        periods: [StudentAcademicPeriod(
+            id: "synthetic-attendance-period",
+            name: "Synthetic Attendance Period 1",
+            startsOn: "2026-08-01",
+            endsOn: "2026-12-20",
+            isClosed: false
+        )],
+        items: [StudentAttendanceItem(
+            id: "synthetic-attendance-record",
+            attendanceDate: "2026-12-02T00:00:00Z",
+            status: "ABSENT",
+            note: "Synthetic attendance note.",
+            subjectName: "Synthetic Attendance Mathematics",
+            teacherName: "Synthetic Attendance Teacher"
+        )],
+        summary: StudentAttendanceSummary(total: 1, present: 0, absent: 1, late: 0, justified: 0, attendancePercentage: 0)
+    )
 }
 
 private struct StaticDashboardRepository: StudentDashboardRepository {
@@ -765,6 +872,29 @@ private struct StaticAcademicDashboardRepository: StudentDashboardRepository {
     func load(context: StudentDashboardContext) async throws -> StudentDashboard { throw StudentDashboardFailure.unexpected }
     func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades { try grades.get() }
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance { try attendance.get() }
+}
+
+private actor DeferredAttendanceRepository: StudentDashboardRepository {
+    private var pending: [String: CheckedContinuation<StudentAttendance, any Error>] = [:]
+    private var startedWaiters: [String: CheckedContinuation<Void, Never>] = [:]
+
+    func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance {
+        try await withCheckedThrowingContinuation { continuation in
+            pending[context.schoolId] = continuation
+            startedWaiters.removeValue(forKey: context.schoolId)?.resume()
+        }
+    }
+
+    func waitUntilRequested(schoolID: String) async {
+        guard pending[schoolID] == nil else { return }
+        await withCheckedContinuation { continuation in
+            startedWaiters[schoolID] = continuation
+        }
+    }
+
+    func complete(_ attendance: StudentAttendance, schoolID: String) {
+        pending.removeValue(forKey: schoolID)?.resume(returning: attendance)
+    }
 }
 
 private struct UnauthorizedScheduleDashboardRepository: StudentDashboardRepository {

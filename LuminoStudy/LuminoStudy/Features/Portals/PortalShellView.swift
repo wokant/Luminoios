@@ -188,7 +188,8 @@ private struct PortalTabNavigationStack: View {
                 if role == .student, tab.title == "Inicio", let context = router.activeContext {
                     StudentDashboardView(
                         viewModel: studentDashboardViewModel,
-                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil),
+                        contextGeneration: contextGeneration
                     )
                 } else if role == .student, tab.title == "Asignaturas", let context = router.activeContext {
                     StudentSubjectsView(

@@ -7,6 +7,7 @@ struct StudentDashboardView: View {
     @State private var debugRefreshTestTriggerVisible = true
     @ObservedObject var viewModel: StudentDashboardViewModel
     let context: StudentDashboardContext
+    let contextGeneration: UUID
 
     var body: some View {
         Group {
@@ -377,7 +378,11 @@ struct StudentDashboardView: View {
             .accessibilityIdentifier("studentDashboardOpenGrades")
 
             NavigationLink {
-                StudentAttendanceView(viewModel: viewModel, context: context)
+                StudentAttendanceView(
+                    viewModel: viewModel,
+                    context: context,
+                    contextGeneration: contextGeneration
+                )
             } label: {
                 Label(locale.identifier.lowercased().hasPrefix("en") ? "View attendance" : "Consultar asistencia", systemImage: "person.text.rectangle")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -700,6 +705,29 @@ enum StudentDashboardFormatting {
     static func dateOrDateTime(_ rawValue: String, locale: Locale) -> String {
         guard let date = parseDate(rawValue) else { return rawValue }
         return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+    }
+
+    static func civilDate(_ rawValue: String, locale: Locale) -> String {
+        let datePrefix = String(rawValue.prefix(10))
+        guard datePrefix.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil else {
+            return rawValue
+        }
+
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(secondsFromGMT: 0)
+        parser.calendar = Calendar(identifier: .gregorian)
+        parser.dateFormat = "yyyy-MM-dd"
+        parser.isLenient = false
+        guard let date = parser.date(from: datePrefix) else { return rawValue }
+
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
     }
 
     private static func parseDate(_ value: String) -> Date? {
