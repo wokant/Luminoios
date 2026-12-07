@@ -1,0 +1,590 @@
+import CryptoKit
+import Foundation
+import Security
+import SwiftData
+import Testing
+@testable import LuminoStudy
+
+@MainActor
+struct OfflinePersistenceTests {
+    @Test func encryptsSnapshotAndReadsOnlyForItsVerifiedContext() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        let plaintext = Data("synthetic-academic-canary-7e18".utf8)
+
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: plaintext),
+            grant: grant
+        )
+
+        let persisted = try ModelContext(container).fetch(FetchDescriptor<OfflineEncryptedSnapshotRecord>())
+        #expect(persisted.count == 1)
+        #expect(persisted[0].sealedPayload != plaintext)
+        #expect(persisted[0].sealedPayload.range(of: plaintext) == nil)
+
+        let stored = try await store.read(scope: scope)
+        #expect(stored?.payload == plaintext)
+        #expect(stored?.isFresh(at: signing.serverTime) == true)
+
+        let otherInstitution = try OfflineSnapshotScope(
+            userID: scope.userID,
+            sessionID: scope.sessionID,
+            deviceThumbprint: scope.deviceThumbprint,
+            institutionID: UUID().uuidString.lowercased(),
+            role: scope.role,
+            studentID: scope.studentID,
+            contextRevision: scope.contextRevision,
+            module: scope.module,
+            filters: scope.filters
+        )
+        #expect(try await store.read(scope: otherInstitution) == nil)
+    }
+
+    @Test func rejectsGrantAfterEightHoursWithoutUsingWallClock() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic".utf8)),
+            grant: grant
+        )
+
+        clock.advance(by: 8 * 60 * 60)
+        await #expect(throws: OfflinePersistenceError.expiredGrant) {
+            try await store.read(scope: scope)
+        }
+    }
+
+    @Test func grantExpiryUsesBackendValidationTimeRatherThanReceiptTime() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let verifiedAt = signing.serverTime.addingTimeInterval(100)
+        let receipt = try OfflineGrantVerifier(clock: clock).verifyOnline(
+            signing.compactGrant(for: scope),
+            keySet: signing.keySet,
+            expectedScope: scope,
+            backendIssuedAt: verifiedAt
+        )
+        let verifier = OfflineGrantVerifier(clock: clock)
+
+        clock.advance(by: 8 * 60 * 60 - 100 - 1)
+        try verifier.verifyForOfflineUse(receipt, expectedScope: scope)
+        clock.advance(by: 1)
+        #expect(throws: OfflinePersistenceError.expiredGrant) {
+            try verifier.verifyForOfflineUse(receipt, expectedScope: scope)
+        }
+    }
+
+    @Test func snapshotRetentionExpiresIndependentlyOfGrantAndPurgesKeyFirst() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic".utf8)),
+            grant: grant
+        )
+
+        clock.advance(by: 7 * 24 * 60 * 60)
+        #expect(try await store.read(scope: scope) == nil)
+        #expect(await vault.hasPartitionKey(for: scope) == false)
+        #expect(try ModelContext(container).fetch(FetchDescriptor<OfflineEncryptedSnapshotRecord>()).isEmpty)
+    }
+
+    @Test func snapshotRetentionUsesBackendSignedGrantTimeInsteadOfCallerTimestamp() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+
+        // Draft has no caller-supplied timestamp. Even a future client clock value
+        // cannot be passed into save to extend freshness or the seven-day ceiling.
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic-retention".utf8)),
+            grant: grant
+        )
+
+        let stored = try #require(try await store.read(scope: scope))
+        #expect(stored.downloadedAt == Date(timeIntervalSince1970: TimeInterval(grant.claims.iat)))
+        #expect(stored.retentionExpiresAt == Date(timeIntervalSince1970: TimeInterval(grant.claims.iat + 7 * 24 * 60 * 60)))
+    }
+
+    @Test func replacingGrantDoesNotReanchorSnapshotRetention() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let originalGrant = try signing.receipt(scope: scope, clock: clock)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic-retention".utf8)),
+            grant: originalGrant
+        )
+
+        let elapsedBeforeReplacement: TimeInterval = 7 * 24 * 60 * 60 - 3 * 60 * 60
+        clock.advance(by: elapsedBeforeReplacement)
+        let backendTimestamp = signing.serverTime.addingTimeInterval(elapsedBeforeReplacement - 120)
+        try await store.replaceGrant(
+            scope: scope,
+            compactJWS: signing.compactGrant(for: scope, issuedAt: backendTimestamp),
+            keySet: signing.keySet,
+            backendIssuedAt: backendTimestamp
+        )
+
+        // A caller timestamp accepted within the verifier's tolerance cannot reset the
+        // existing monotonic anchor. At exactly seven days from the original save,
+        // the fresh grant remains valid but the snapshot is no longer reusable.
+        clock.advance(by: 3 * 60 * 60)
+        #expect(try await store.read(scope: scope) == nil)
+        #expect(await vault.hasPartitionKey(for: scope) == false)
+    }
+
+    @Test func grantReplacementAfterRebootCannotRecreateRetentionContinuity() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let originalGrant = try signing.receipt(scope: scope, clock: clock)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic".utf8)),
+            grant: originalGrant
+        )
+
+        clock.reboot()
+        let replacementGrant = try signing.receipt(scope: scope, clock: clock)
+        await #expect(throws: OfflinePersistenceError.unavailableProtection) {
+            try await store.replaceGrant(
+                scope: scope,
+                compactJWS: replacementGrant.compactJWS,
+                keySet: signing.keySet,
+                backendIssuedAt: signing.serverTime
+            )
+        }
+        #expect(await vault.hasPartitionKey(for: scope))
+    }
+
+    @Test func invalidationFailureKeepsStoreAccessBlocked() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic".utf8)),
+            grant: grant
+        )
+
+        await vault.failNextInvalidateAll()
+        await #expect(throws: OfflinePersistenceError.keyUnavailable) {
+            try await store.invalidateAll()
+        }
+        await #expect(throws: OfflinePersistenceError.offlineAccessBlocked) {
+            try await store.read(scope: scope)
+        }
+    }
+
+    @Test func rebootWithoutBackendTimeContinuityFailsClosed() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic".utf8)),
+            grant: grant
+        )
+
+        clock.reboot()
+        await #expect(throws: OfflinePersistenceError.unavailableProtection) {
+            try await store.read(scope: scope)
+        }
+    }
+
+    @Test func unauthorizedResponseBlocksAcrossStoreInstancesUntilBackendRevalidation() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        let payload = Data("synthetic-authorized-snapshot".utf8)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: payload),
+            grant: grant
+        )
+
+        try await store.authorizationRejected(statusCode: 401, scope: scope)
+        let recreatedStore = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        await #expect(throws: OfflinePersistenceError.authorizationRevalidationRequired) {
+            try await recreatedStore.read(scope: scope)
+        }
+
+        let backendIssuedAt = signing.serverTime.addingTimeInterval(30)
+        try await recreatedStore.replaceGrant(
+            scope: scope,
+            compactJWS: signing.compactGrant(for: scope, issuedAt: backendIssuedAt),
+            keySet: signing.keySet,
+            backendIssuedAt: backendIssuedAt
+        )
+        #expect(try await recreatedStore.read(scope: scope)?.payload == payload)
+
+        try await recreatedStore.authorizationRejected(statusCode: 403, scope: scope)
+        #expect(try await recreatedStore.read(scope: scope) == nil)
+        #expect(await vault.hasPartitionKey(for: scope) == false)
+    }
+
+    @Test func tamperedCiphertextInvalidatesPartitionKeyAndSnapshot() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("synthetic".utf8)),
+            grant: grant
+        )
+
+        let context = ModelContext(container)
+        let record = try #require(context.fetch(FetchDescriptor<OfflineEncryptedSnapshotRecord>()).first)
+        record.sealedPayload[record.sealedPayload.count - 1] ^= 0x01
+        try context.save()
+
+        #expect(try await store.read(scope: scope) == nil)
+        #expect(try context.fetch(FetchDescriptor<OfflineEncryptedSnapshotRecord>()).isEmpty)
+        #expect(await vault.hasPartitionKey(for: scope) == false)
+    }
+
+    @Test func persistentStoreAndSidecarsAreExcludedFromBackupAndContainNoPlaintext() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let grant = try signing.receipt(scope: scope, clock: clock)
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LuminoOfflinePersistence-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var directoryURL = directory
+        var directoryValues = URLResourceValues()
+        directoryValues.isExcludedFromBackup = true
+        try directoryURL.setResourceValues(directoryValues)
+
+        let storeURL = directory.appendingPathComponent("EncryptedSnapshots.store")
+        let schema = Schema([OfflineEncryptedSnapshotRecord.self])
+        let configuration = ModelConfiguration(
+            "PersistentOfflinePersistenceTests",
+            schema: schema,
+            url: storeURL,
+            allowsSave: true,
+            cloudKitDatabase: .none
+        )
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock, storeURL: storeURL)
+        let plaintext = Data("persisted-synthetic-academic-canary-b01c".utf8)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: plaintext),
+            grant: grant
+        )
+
+        let directoryContents = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        #expect(directoryContents.contains(where: { $0.lastPathComponent == storeURL.lastPathComponent }))
+        for fileURL in directoryContents where FileManager.default.fileExists(atPath: fileURL.path) {
+            let bytes = try Data(contentsOf: fileURL)
+            #expect(bytes.range(of: plaintext) == nil)
+            let values = try fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey, .fileProtectionKey])
+            #expect(values.isExcludedFromBackup == true)
+            #if targetEnvironment(simulator)
+            // Simulator does not model the device lock/passcode data-protection class.
+            #expect(values.fileProtection == .complete || values.fileProtection == .completeUntilFirstUserAuthentication)
+            #else
+            #expect(values.fileProtection == .complete)
+            #endif
+        }
+        let directoryResourceValues = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey, .fileProtectionKey])
+        #expect(directoryResourceValues.isExcludedFromBackup == true)
+        #if !targetEnvironment(simulator)
+        #expect(directoryResourceValues.fileProtection == .complete)
+        #endif
+    }
+
+    #if !targetEnvironment(simulator)
+    @Test func physicalKeyVaultRequiresPasscodeBoundKeychainAndSecureEnclaveProof() async throws {
+        let testBundleIdentifier = "com.wokant.LuminoStudy.OfflinePersistenceTests.\(UUID().uuidString)"
+        let vault = KeychainOfflineKeyVault(bundleIdentifier: testBundleIdentifier)
+        defer { Task { try? await vault.invalidateAll() } }
+        let scope = try await makeScope(vault: vault)
+        let tag = try await vault.partitionTag(for: scope)
+        let keys = try await vault.keys(for: tag)
+        #expect(keys.dataEncryptionKey.count == 32)
+        #expect(keys.partitionIndexKey.count == 32)
+
+        let service = "\(testBundleIdentifier).offline-persistence"
+        var item: CFTypeRef?
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "offline-index-v1",
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        #expect(SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess)
+        let attributes = try #require(item as? [String: Any])
+        #expect((attributes[kSecAttrAccessible as String] as? String) == (kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly as String))
+        #expect((attributes[kSecAttrSynchronizable as String] as? Bool) != true)
+
+        let jwk = try await vault.devicePublicJWK()
+        let proofPayload = Data("synthetic-device-proof".utf8)
+        let signature = try await vault.signDeviceProof(proofPayload)
+        let publicKeyBytes = Data([0x04]) + Self.decodeBase64URL(jwk.x) + Self.decodeBase64URL(jwk.y)
+        let publicKey = try P256.Signing.PublicKey(x963Representation: publicKeyBytes)
+        let proof = try P256.Signing.ECDSASignature(rawRepresentation: signature)
+        #expect(publicKey.isValidSignature(proof, for: proofPayload))
+
+        let keyQuery: [String: Any] = [
+            kSecClass as String: kSecClassKey,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrApplicationTag as String: Data("\(testBundleIdentifier).offline-pop.es256.v1".utf8),
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var keyItem: CFTypeRef?
+        #expect(SecItemCopyMatching(keyQuery as CFDictionary, &keyItem) == errSecSuccess)
+        let keyAttributes = try #require(keyItem as? [String: Any])
+        #expect((keyAttributes[kSecAttrTokenID as String] as? String) == (kSecAttrTokenIDSecureEnclave as String))
+
+        try await vault.invalidateAll()
+        #expect(try await vault.existingPartitionTag(for: scope) == nil)
+    }
+    #endif
+
+    @Test func verifierRejectsContextChangesAndUnexpectedKeySet() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let signing = OfflineTestGrantSigner()
+        let compact = try signing.compactGrant(for: scope)
+        let verifier = OfflineGrantVerifier(clock: clock)
+        let receipt = try verifier.verifyOnline(
+            compact,
+            keySet: signing.keySet,
+            expectedScope: scope,
+            backendIssuedAt: signing.serverTime
+        )
+        try verifier.verifyForOfflineUse(receipt, expectedScope: scope)
+
+        let changedInstitution = try OfflineSnapshotScope(
+            userID: scope.userID,
+            sessionID: scope.sessionID,
+            deviceThumbprint: scope.deviceThumbprint,
+            institutionID: UUID().uuidString.lowercased(),
+            role: scope.role,
+            studentID: scope.studentID,
+            contextRevision: scope.contextRevision,
+            module: scope.module
+        )
+        #expect(throws: OfflinePersistenceError.contextMismatch) {
+            try verifier.verifyForOfflineUse(receipt, expectedScope: changedInstitution)
+        }
+
+        let unknownKeySet = OfflineGrantKeySet(keys: [])
+        #expect(throws: OfflinePersistenceError.invalidGrant) {
+            try verifier.verifyOnline(compact, keySet: unknownKeySet, expectedScope: scope, backendIssuedAt: signing.serverTime)
+        }
+    }
+
+    private func makeContainer() throws -> ModelContainer {
+        let schema = Schema([OfflineEncryptedSnapshotRecord.self])
+        let configuration = ModelConfiguration("OfflinePersistenceTests", schema: schema, isStoredInMemoryOnly: true)
+        return try ModelContainer(for: schema, configurations: [configuration])
+    }
+
+    private func makeScope(vault: any OfflineKeyVault) async throws -> OfflineSnapshotScope {
+        let jwk = try await vault.devicePublicJWK()
+        return try OfflineSnapshotScope(
+            userID: "11111111-1111-4111-8111-111111111111",
+            sessionID: "22222222-2222-4222-8222-222222222222",
+            deviceThumbprint: OfflineGrantVerifier.thumbprint(for: jwk),
+            institutionID: "33333333-3333-4333-8333-333333333333",
+            role: "STUDENT",
+            studentID: "44444444-4444-4444-8444-444444444444",
+            contextRevision: String(repeating: "A", count: 43),
+            module: .attendance,
+            filters: ["academicPeriodId": "55555555-5555-4555-8555-555555555555"]
+        )
+    }
+
+    private static func decodeBase64URL(_ value: String) -> Data {
+        let base64 = value.replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        return Data(base64Encoded: base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4)) ?? Data()
+    }
+}
+
+private final class MutableOfflineTestClock: OfflineMonotonicClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var currentUptime: TimeInterval = 1_000
+    private var currentBootID = "test-boot-1"
+
+    var uptime: TimeInterval { lock.withLock { currentUptime } }
+    var bootSessionID: String? { lock.withLock { currentBootID } }
+
+    func advance(by interval: TimeInterval) { lock.withLock { currentUptime += interval } }
+    func reboot() {
+        lock.withLock {
+            currentUptime = 10
+            currentBootID = UUID().uuidString
+        }
+    }
+}
+
+private actor InMemoryOfflineKeyVault: OfflineKeyVault {
+    private let indexKey = Data(repeating: 0x31, count: 32)
+    private let deviceKey: P256.Signing.PrivateKey
+    private var partitionKeys: [Data: Data] = [:]
+    private var failInvalidationAll = false
+
+    init() { deviceKey = P256.Signing.PrivateKey() }
+
+    func partitionTag(for scope: OfflineSnapshotScope) async throws -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: scope.canonicalData, using: SymmetricKey(data: indexKey)))
+    }
+
+    func existingPartitionTag(for scope: OfflineSnapshotScope) async throws -> Data? {
+        try await partitionTag(for: scope)
+    }
+
+    func keys(for partitionTag: Data) async throws -> OfflineKeyMaterial {
+        let dataKey: Data
+        if let existing = partitionKeys[partitionTag] {
+            dataKey = existing
+        } else {
+            dataKey = try SecureRandom.bytes(count: 32)
+        }
+        partitionKeys[partitionTag] = dataKey
+        return OfflineKeyMaterial(dataEncryptionKey: dataKey, partitionIndexKey: indexKey)
+    }
+
+    func existingKeys(for partitionTag: Data) async throws -> OfflineKeyMaterial? {
+        guard let dataKey = partitionKeys[partitionTag] else { return nil }
+        return OfflineKeyMaterial(dataEncryptionKey: dataKey, partitionIndexKey: indexKey)
+    }
+
+    func invalidate(partitionTag: Data) async throws { partitionKeys.removeValue(forKey: partitionTag) }
+    func invalidateAll() async throws {
+        if failInvalidationAll {
+            failInvalidationAll = false
+            throw OfflinePersistenceError.keyUnavailable
+        }
+        partitionKeys.removeAll()
+    }
+
+    func failNextInvalidateAll() { failInvalidationAll = true }
+
+    func devicePublicJWK() async throws -> OfflinePublicJWK {
+        let representation = deviceKey.publicKey.x963Representation
+        return OfflinePublicJWK(
+            kty: "EC",
+            crv: "P-256",
+            x: Self.base64URL(representation.subdata(in: 1..<33)),
+            y: Self.base64URL(representation.subdata(in: 33..<65))
+        )
+    }
+
+    func signDeviceProof(_ payload: Data) async throws -> Data {
+        try deviceKey.signature(for: payload).rawRepresentation
+    }
+
+    func hasPartitionKey(for scope: OfflineSnapshotScope) async -> Bool {
+        let tag = try? await partitionTag(for: scope)
+        return tag.flatMap { partitionKeys[$0] } != nil
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+}
+
+private struct OfflineTestGrantSigner {
+    let privateKey = P256.Signing.PrivateKey()
+    let serverTime = Date(timeIntervalSince1970: 1_900_000_000)
+
+    var keySet: OfflineGrantKeySet {
+        let representation = privateKey.publicKey.x963Representation
+        return OfflineGrantKeySet(keys: [OfflineGrantVerificationKey(
+            kid: "synthetic-kid",
+            kty: "EC",
+            crv: "P-256",
+            x: Self.base64URL(representation.subdata(in: 1..<33)),
+            y: Self.base64URL(representation.subdata(in: 33..<65)),
+            alg: "ES256",
+            use: "sig"
+        )])
+    }
+
+    func receipt(scope: OfflineSnapshotScope, clock: any OfflineMonotonicClock) throws -> OfflineGrantReceipt {
+        try OfflineGrantVerifier(clock: clock).verifyOnline(
+            compactGrant(for: scope),
+            keySet: keySet,
+            expectedScope: scope,
+            backendIssuedAt: serverTime
+        )
+    }
+
+    func compactGrant(for scope: OfflineSnapshotScope, issuedAt: Date? = nil) throws -> String {
+        let now = Int64((issuedAt ?? serverTime).timeIntervalSince1970)
+        let header: [String: Any] = ["alg": "ES256", "kid": "synthetic-kid", "typ": "lumino-offline-grant+jwt"]
+        let module: [String: Any] = ["module": scope.module.rawValue, "methods": ["GET"], "filters": scope.filters]
+        let claims: [String: Any] = [
+            "iss": "lumino-backend", "aud": "lumino-mobile-offline", "v": 1,
+            "jti": UUID().uuidString.lowercased(), "iat": now, "nbf": now, "exp": now + 8 * 60 * 60,
+            "sub": scope.userID, "sid": scope.sessionID, "cnf": ["jkt": scope.deviceThumbprint],
+            "schoolId": scope.institutionID, "role": scope.role, "studentId": scope.studentID,
+            "authVersion": 1, "contextRevision": scope.contextRevision, "modules": [module],
+            "scope": "READ_ONLY_LOCAL"
+        ]
+        let encodedHeader = Self.base64URL(try JSONSerialization.data(withJSONObject: header, options: [.sortedKeys]))
+        let encodedClaims = Self.base64URL(try JSONSerialization.data(withJSONObject: claims, options: [.sortedKeys]))
+        let input = Data("\(encodedHeader).\(encodedClaims)".utf8)
+        let signature = try privateKey.signature(for: input).rawRepresentation
+        return "\(encodedHeader).\(encodedClaims).\(Self.base64URL(signature))"
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+}
+
+private enum SecureRandom {
+    static func bytes(count: Int) throws -> Data {
+        var data = Data(count: count)
+        let status = data.withUnsafeMutableBytes { buffer in
+            SecRandomCopyBytes(kSecRandomDefault, count, buffer.baseAddress!)
+        }
+        guard status == errSecSuccess else { throw OfflinePersistenceError.cryptographicFailure }
+        return data
+    }
+}

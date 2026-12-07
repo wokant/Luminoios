@@ -41,10 +41,22 @@ struct ContentView: View {
         let login = LoginViewModel(repository: repository) { [weak appRouter] snapshot in
             appRouter?.authenticationDidChange(snapshot)
         }
+        appRouter.onOfflineContextInvalidated = {
+            OfflinePersistenceRuntime.blockAndInvalidateAll()
+        }
+        appRouter.onOfflineContextValidated = {
+            Task { @MainActor in
+                _ = await OfflinePersistenceRuntime.authorizeAfterBackendValidation()
+            }
+        }
         appRouter.onLogoutRequested = { [weak login, weak appRouter] in
             Task { @MainActor in
+                let offlineInvalidated = await OfflinePersistenceRuntime.invalidateAll()
                 await login?.logout()
-                guard let login, login.statusIsError else { return }
+                if !offlineInvalidated { appRouter?.offlinePersistenceInvalidationFailed() }
+                guard let login, login.statusIsError else {
+                    return
+                }
                 appRouter?.sessionEndingFailed(
                     message: "No se pudo guardar la revocación segura. Tu sesión sigue activa; reintenta el cierre.",
                     action: .logout
@@ -53,8 +65,12 @@ struct ContentView: View {
         }
         appRouter.onLogoutAllRequested = { [weak login, weak appRouter] in
             Task { @MainActor in
+                let offlineInvalidated = await OfflinePersistenceRuntime.invalidateAll()
                 await login?.logoutAll()
-                guard let login, login.statusIsError else { return }
+                if !offlineInvalidated { appRouter?.offlinePersistenceInvalidationFailed() }
+                guard let login, login.statusIsError else {
+                    return
+                }
                 appRouter?.sessionEndingFailed(
                     message: "No se pudo cerrar todas las sesiones. Tu sesión actual sigue activa; reintenta.",
                     action: .logoutAll
@@ -63,6 +79,7 @@ struct ContentView: View {
         }
         appRouter.onSessionExpired = { [weak login] in
             login?.resetAfterSessionExpiration()
+            OfflinePersistenceRuntime.blockAndInvalidateAll()
         }
         let dashboardRepository: any StudentDashboardRepository
         #if DEBUG

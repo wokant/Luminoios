@@ -18,6 +18,7 @@ enum MobileAppDependencies {
         )
         let monitor = PendingMobileLogoutConnectivityMonitor {
             Task { await coordinator.retryPendingMobileLogouts() }
+            Task { @MainActor in await OfflinePersistenceRuntime.connectivityRestored() }
         }
         pendingLogoutConnectivityMonitor = monitor
         monitor.start()

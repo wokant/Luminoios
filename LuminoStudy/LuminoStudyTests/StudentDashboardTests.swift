@@ -291,7 +291,7 @@ struct StudentDashboardTests {
         #expect(request.value(forHTTPHeaderField: "X-School-Id") == "synthetic-school")
     }
 
-    @Test
+    @Test @MainActor
     func attendancePresentationRetainsVisibleFilterAndClearsItForNewContext() {
         let attendance = Self.presentationAttendance
         let firstContext = UUID()
@@ -877,6 +877,10 @@ private struct StaticAcademicDashboardRepository: StudentDashboardRepository {
 private actor DeferredAttendanceRepository: StudentDashboardRepository {
     private var pending: [String: CheckedContinuation<StudentAttendance, any Error>] = [:]
     private var startedWaiters: [String: CheckedContinuation<Void, Never>] = [:]
+
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        throw StudentDashboardFailure.unexpected
+    }
 
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance {
         try await withCheckedThrowingContinuation { continuation in
