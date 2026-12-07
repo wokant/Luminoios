@@ -24,6 +24,8 @@ final class AppRouter: ObservableObject {
     var onLogoutRequested: (@MainActor () -> Void)?
     var onLogoutAllRequested: (@MainActor () -> Void)?
     var onSessionExpired: (@MainActor () -> Void)?
+    var onOfflineContextInvalidated: (@MainActor () -> Void)?
+    var onOfflineContextValidated: (@MainActor () -> Void)?
 
     init(
         authenticationRepository: any AuthenticationRepository,
@@ -84,6 +86,7 @@ final class AppRouter: ObservableObject {
             return
         }
         cancelPendingSelection()
+        onOfflineContextInvalidated?()
         invalidatePortalContext()
         selectedSchoolID = nil
         statusMessage = nil
@@ -97,6 +100,7 @@ final class AppRouter: ObservableObject {
             return
         }
         cancelPendingSelection()
+        onOfflineContextInvalidated?()
         invalidatePortalContext()
         selectedSchoolID = activeContext.schoolID
         statusMessage = nil
@@ -143,6 +147,7 @@ final class AppRouter: ObservableObject {
     func logout() {
         cancelPendingSelection()
         clearLogoutFailure()
+        onOfflineContextInvalidated?()
         route = .closingSession
         onLogoutRequested?()
     }
@@ -150,6 +155,7 @@ final class AppRouter: ObservableObject {
     func logoutAll() {
         cancelPendingSelection()
         clearLogoutFailure()
+        onOfflineContextInvalidated?()
         route = .closingSession
         onLogoutAllRequested?()
     }
@@ -176,6 +182,10 @@ final class AppRouter: ObservableObject {
         }
     }
 
+    func offlinePersistenceInvalidationFailed() {
+        statusMessage = "La consulta sin conexión permanece deshabilitada por seguridad."
+    }
+
     func retryFailedSessionEnding() {
         switch logoutFailureAction {
         case .logout: logout()
@@ -190,6 +200,12 @@ final class AppRouter: ObservableObject {
     }
 
     private func acceptAuthenticatedSnapshot(_ newSnapshot: AuthenticatedUserSnapshot) {
+        if let activeContext, !AuthorizedPortalContexts.contains(activeContext, in: newSnapshot) {
+            onOfflineContextInvalidated?()
+        }
+        if let currentProfileID = snapshot?.profile.id, currentProfileID != newSnapshot.profile.id {
+            onOfflineContextInvalidated?()
+        }
         cancelPendingSelection()
         invalidatePortalContext()
         snapshot = newSnapshot
@@ -316,6 +332,7 @@ final class AppRouter: ObservableObject {
             return
         }
         cancelPendingSelection()
+        onOfflineContextInvalidated?()
         invalidatePortalContext()
         resolveAvailableOptions(for: snapshot)
         statusMessage = message
@@ -323,6 +340,7 @@ final class AppRouter: ObservableObject {
 
     private func beginSelection(message: String?) {
         cancelPendingSelection()
+        onOfflineContextInvalidated?()
         invalidatePortalContext()
         route = .verifyingContext
         statusMessage = message
@@ -339,6 +357,7 @@ final class AppRouter: ObservableObject {
         route = .portal
         statusMessage = nil
         contextGeneration = UUID()
+        onOfflineContextValidated?()
     }
 
     private func cancelPendingSelection() {
@@ -354,6 +373,7 @@ final class AppRouter: ObservableObject {
 
     private func clearInMemoryContext(keepSnapshot: Bool = false) {
         cancelPendingSelection()
+        onOfflineContextInvalidated?()
         invalidatePortalContext()
         selectedSchoolID = nil
         if !keepSnapshot { snapshot = nil }

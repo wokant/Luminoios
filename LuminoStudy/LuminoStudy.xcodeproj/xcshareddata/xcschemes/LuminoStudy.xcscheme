@@ -8,12 +8,18 @@
          <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="16E043B230ACB2BA006CF1A4" BuildableName="LuminoStudyUITests.xctest" BlueprintName="LuminoStudyUITests" ReferencedContainer="container:LuminoStudy.xcodeproj"/>
          </BuildActionEntry>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="16E043A830ACB2BA006CF1A4" BuildableName="LuminoStudyTests.xctest" BlueprintName="LuminoStudyTests" ReferencedContainer="container:LuminoStudy.xcodeproj"/>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
       <Testables>
          <TestableReference skipped="NO" parallelizable="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="16E043B230ACB2BA006CF1A4" BuildableName="LuminoStudyUITests.xctest" BlueprintName="LuminoStudyUITests" ReferencedContainer="container:LuminoStudy.xcodeproj"/>
+         </TestableReference>
+         <TestableReference skipped="NO" parallelizable="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="16E043A830ACB2BA006CF1A4" BuildableName="LuminoStudyTests.xctest" BlueprintName="LuminoStudyTests" ReferencedContainer="container:LuminoStudy.xcodeproj"/>
          </TestableReference>
       </Testables>
       <MacroExpansion>

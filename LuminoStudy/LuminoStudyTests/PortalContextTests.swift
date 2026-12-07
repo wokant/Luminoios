@@ -251,6 +251,31 @@ struct PortalContextTests {
         #expect(router.activeContext != nil)
     }
 
+    @Test func logoutAndLogoutAllBlockOfflineAccessBeforeRouteTransition() async throws {
+        let snapshot = SnapshotFactory.snapshot()
+        let logoutRouter = makeRouter(repository: ContextRepository(snapshot: snapshot))
+        logoutRouter.completeStartup(with: snapshot)
+        var logoutEvents: [String] = []
+        logoutRouter.onOfflineContextInvalidated = { logoutEvents.append("gate-closed-\(logoutRouter.route)") }
+        logoutRouter.onLogoutRequested = { logoutEvents.append("request-\(logoutRouter.route)") }
+
+        logoutRouter.logout()
+
+        #expect(logoutEvents == ["gate-closed-portal", "request-closingSession"])
+        #expect(logoutRouter.route == .closingSession)
+
+        let logoutAllRouter = makeRouter(repository: ContextRepository(snapshot: snapshot))
+        logoutAllRouter.completeStartup(with: snapshot)
+        var logoutAllEvents: [String] = []
+        logoutAllRouter.onOfflineContextInvalidated = { logoutAllEvents.append("gate-closed-\(logoutAllRouter.route)") }
+        logoutAllRouter.onLogoutAllRequested = { logoutAllEvents.append("request-\(logoutAllRouter.route)") }
+
+        logoutAllRouter.logoutAll()
+
+        #expect(logoutAllEvents == ["gate-closed-portal", "request-closingSession"])
+        #expect(logoutAllRouter.route == .closingSession)
+    }
+
     @Test func failedSessionEndingKeepsPortalAndOffersSameActionRetry() async throws {
         let snapshot = SnapshotFactory.snapshot()
         let router = makeRouter(repository: ContextRepository(snapshot: snapshot))
