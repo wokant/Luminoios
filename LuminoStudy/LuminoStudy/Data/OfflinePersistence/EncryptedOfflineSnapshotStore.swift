@@ -20,6 +20,7 @@ final class OfflineEncryptedSnapshotRecord {
 nonisolated protocol OfflineSnapshotStore: Sendable {
     func save(_ draft: OfflineSnapshotDraft, grant: OfflineGrantReceipt) async throws
     func read(scope: OfflineSnapshotScope) async throws -> OfflineStoredSnapshot?
+    func discoverOfflineAccess(matching hint: PortalContext) async throws -> OfflineAuthorizedSnapshotAccess?
     func replaceGrant(
         scope: OfflineSnapshotScope,
         compactJWS: String,
@@ -42,6 +43,9 @@ private nonisolated struct StoredOfflineEnvelope: Codable, Sendable {
     let retentionAnchorServerTime: Date
     let retentionBootSessionID: String
     let retentionAnchorUptime: TimeInterval
+    let freshnessBootSessionID: String
+    let freshnessAnchorUptime: TimeInterval
+    let freshnessRemainingAtAnchor: TimeInterval
     let authorizationRevalidationRequired: Bool
     let grant: OfflineGrantReceipt
 }
@@ -107,6 +111,9 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
         }
 
         let nowUptime = clock.uptime
+        let freshnessClockUncertainty = TimeInterval(max(0, grant.backendValidatedAt - grant.claims.iat)) + 120
+        let freshnessElapsedBeforeSave = max(0, nowUptime - grant.receivedAtUptime) + freshnessClockUncertainty
+        let freshnessRemaining = max(0, draft.scope.module.freshnessInterval - freshnessElapsedBeforeSave)
         let retentionExpiresAt = trustedSnapshotTime.addingTimeInterval(Self.retentionInterval)
         let envelope = StoredOfflineEnvelope(
             schemaVersion: Self.formatVersion,
@@ -118,6 +125,9 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
             retentionAnchorServerTime: trustedSnapshotTime,
             retentionBootSessionID: bootSessionID,
             retentionAnchorUptime: nowUptime,
+            freshnessBootSessionID: bootSessionID,
+            freshnessAnchorUptime: nowUptime,
+            freshnessRemainingAtAnchor: freshnessRemaining,
             authorizationRevalidationRequired: false,
             grant: grant
         )
@@ -163,7 +173,10 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
                 payload: envelope.payload,
                 downloadedAt: envelope.downloadedAt,
                 freshUntil: envelope.freshUntil,
-                retentionExpiresAt: envelope.retentionExpiresAt
+                retentionExpiresAt: envelope.retentionExpiresAt,
+                freshnessBootSessionID: envelope.freshnessBootSessionID,
+                freshnessAnchorUptime: envelope.freshnessAnchorUptime,
+                freshnessRemainingAtAnchor: envelope.freshnessRemainingAtAnchor
             )
         } catch OfflinePersistenceError.expiredSnapshot {
             try await keyVault.invalidate(partitionTag: partitionTag)
@@ -184,6 +197,68 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
             try save(context)
             throw OfflinePersistenceError.cryptographicFailure
         }
+    }
+
+    /// Scans only authenticated encrypted envelopes. The persisted selection is an equality
+    /// hint; every returned identity is reconstructed from claims whose signature and
+    /// device/session/monotonic constraints have just been revalidated.
+    func discoverOfflineAccess(matching hint: PortalContext) async throws -> OfflineAuthorizedSnapshotAccess? {
+        let generation = operationGeneration
+        try requireAccess(generation: generation)
+        _ = try await purgeExpired()
+        try requireAccess(generation: generation)
+        let deviceJWK = try await keyVault.devicePublicJWK()
+        let deviceThumbprint = OfflineGrantVerifier.thumbprint(for: deviceJWK)
+        guard !deviceThumbprint.isEmpty else { throw OfflinePersistenceError.unavailableProtection }
+        try requireAccess(generation: generation)
+
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let records = try context.fetch(FetchDescriptor<OfflineEncryptedSnapshotRecord>())
+        var matching: [OfflineAuthorizedContext: Set<OfflineSnapshotScope>] = [:]
+
+        for record in records {
+            try requireAccess(generation: generation)
+            guard record.formatVersion == Self.formatVersion,
+                  let keys = try await keyVault.existingKeys(for: record.partitionTag) else {
+                throw OfflinePersistenceError.keyUnavailable
+            }
+            try requireAccess(generation: generation)
+            let envelope = try openEnvelope(record, scope: nil, partitionTag: record.partitionTag, keys: keys)
+            try validateRetention(envelope)
+            guard !envelope.authorizationRevalidationRequired else {
+                throw OfflinePersistenceError.authorizationRevalidationRequired
+            }
+            try verifier.verifyForOfflineUse(envelope.grant, expectedScope: envelope.scope)
+
+            let claims = envelope.grant.claims
+            guard envelope.scope.deviceThumbprint == deviceThumbprint else {
+                throw OfflinePersistenceError.contextMismatch
+            }
+            // A saved account/institution/role can select a grant but cannot authorize it.
+            guard claims.sub == hint.profileID,
+                  claims.schoolId == hint.schoolID,
+                  claims.role == hint.role.rawValue else { continue }
+
+            let verifiedContext = OfflineAuthorizedContext(
+                scope: envelope.scope,
+                grantID: claims.jti,
+                backendValidatedAt: Date(timeIntervalSince1970: TimeInterval(claims.iat))
+            )
+            matching[verifiedContext, default: []].insert(envelope.scope)
+        }
+
+        guard matching.count == 1, let (verifiedContext, scopes) = matching.first else {
+            if matching.count > 1 { throw OfflinePersistenceError.contextMismatch }
+            return nil
+        }
+        return OfflineAuthorizedSnapshotAccess(
+            context: verifiedContext,
+            scopes: scopes.sorted {
+                if $0.module.rawValue != $1.module.rawValue { return $0.module.rawValue < $1.module.rawValue }
+                return $0.canonicalData.lexicographicallyPrecedes($1.canonicalData)
+            }
+        )
     }
 
     /// Replaces only a Backend-issued grant after the caller has revalidated session and context.
@@ -246,6 +321,9 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
             retentionAnchorServerTime: oldEnvelope.retentionAnchorServerTime,
             retentionBootSessionID: oldEnvelope.retentionBootSessionID,
             retentionAnchorUptime: oldEnvelope.retentionAnchorUptime,
+            freshnessBootSessionID: oldEnvelope.freshnessBootSessionID,
+            freshnessAnchorUptime: oldEnvelope.freshnessAnchorUptime,
+            freshnessRemainingAtAnchor: oldEnvelope.freshnessRemainingAtAnchor,
             authorizationRevalidationRequired: false,
             grant: newGrant
         )
@@ -290,6 +368,9 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
                 retentionAnchorServerTime: envelope.retentionAnchorServerTime,
                 retentionBootSessionID: envelope.retentionBootSessionID,
                 retentionAnchorUptime: envelope.retentionAnchorUptime,
+                freshnessBootSessionID: envelope.freshnessBootSessionID,
+                freshnessAnchorUptime: envelope.freshnessAnchorUptime,
+                freshnessRemainingAtAnchor: envelope.freshnessRemainingAtAnchor,
                 authorizationRevalidationRequired: true,
                 grant: envelope.grant
             )

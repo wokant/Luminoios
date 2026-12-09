@@ -3,18 +3,26 @@ import Foundation
 nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository {
     private let httpClient: any HTTPClient
     private let authenticationRepository: any AuthenticationRepository
+    private let offlineGrantSource: any OfflineGrantReceiptSource
 
     init(
         httpClient: any HTTPClient,
-        authenticationRepository: any AuthenticationRepository
+        authenticationRepository: any AuthenticationRepository,
+        offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource()
     ) {
         self.httpClient = httpClient
         self.authenticationRepository = authenticationRepository
+        self.offlineGrantSource = offlineGrantSource
     }
 
     func load(context: StudentDashboardContext) async throws -> StudentDashboard {
         guard !context.schoolId.isEmpty else {
             throw StudentDashboardFailure.institutionAccessDenied
+        }
+        // Dashboard persistence is delivered separately. Do not turn a read-only
+        // authorized offline portal into a logout by attempting an online token read.
+        if await OfflinePersistenceRuntime.isOfflineSession {
+            throw StudentDashboardFailure.networkUnavailable
         }
 
         let token: String
@@ -79,6 +87,10 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
 
     func loadSubjects(context: StudentDashboardContext) async throws -> [StudentDashboardSubject] {
         guard !context.schoolId.isEmpty else { throw StudentDashboardFailure.institutionAccessDenied }
+        if await OfflinePersistenceRuntime.isOfflineSession {
+            guard let cached = await cachedSubjects(context) else { throw StudentDashboardFailure.networkUnavailable }
+            return cached
+        }
         let token: String
         do {
             token = try await authenticationRepository.validAccessToken()
@@ -91,8 +103,20 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/subjects", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: [ApiStudentSubjectResponseDto].self
             )
-            return response.map(StudentDashboardMapper.mapSubject)
+            let mapped = response.map(StudentDashboardMapper.mapSubject)
+            if let hint = context.offlineSelectionHint {
+                await OfflinePersistenceRuntime.onlineResponseSucceeded(matching: hint)
+                await persistSubjects(response, hint: hint)
+            }
+            return mapped
         } catch let error as HTTPClientError {
+            if case .http(let status, _) = error, status == 401 || status == 403 {
+                if let hint = context.offlineSelectionHint {
+                    await OfflinePersistenceRuntime.handleAuthorizationFailure(statusCode: status, module: .subjects, matching: hint)
+                }
+                throw map(error)
+            }
+            if isTemporaryRequestFailure(error), let cached = await cachedSubjects(context) { return cached }
             throw map(error)
         } catch let error as AuthenticationError {
             throw map(error)
@@ -101,6 +125,10 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
 
     func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] {
         guard !context.schoolId.isEmpty else { throw StudentDashboardFailure.institutionAccessDenied }
+        if await OfflinePersistenceRuntime.isOfflineSession {
+            guard let cached = await cachedSchedule(context) else { throw StudentDashboardFailure.networkUnavailable }
+            return cached
+        }
         let token: String
         do {
             token = try await authenticationRepository.validAccessToken()
@@ -113,11 +141,62 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/schedule", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: [ApiStudentScheduleDto].self
             )
-            return response.map(StudentDashboardMapper.mapSchedule)
+            let mapped = response.map(StudentDashboardMapper.mapSchedule)
+            if let hint = context.offlineSelectionHint {
+                await OfflinePersistenceRuntime.onlineResponseSucceeded(matching: hint)
+                await persistSchedule(response, hint: hint)
+            }
+            return mapped
         } catch let error as HTTPClientError {
+            if case .http(let status, _) = error, status == 401 || status == 403 {
+                if let hint = context.offlineSelectionHint {
+                    await OfflinePersistenceRuntime.handleAuthorizationFailure(statusCode: status, module: .schedule, matching: hint)
+                }
+                throw map(error)
+            }
+            if isTemporaryRequestFailure(error), let cached = await cachedSchedule(context) { return cached }
             throw map(error)
         } catch let error as AuthenticationError {
             throw map(error)
+        }
+    }
+
+    private func persistSubjects(_ response: [ApiStudentSubjectResponseDto], hint: PortalContext) async {
+        guard let payload = try? OfflineSubjectsScheduleCodec.encodeSubjects(response),
+              let receipt = await offlineGrantSource.receipt(for: .subjects, matching: hint) else { return }
+        _ = await OfflinePersistenceRuntime.saveAuthorizedSnapshot(
+            module: .subjects, payload: payload, grant: receipt, matching: hint
+        )
+    }
+
+    private func persistSchedule(_ response: [ApiStudentScheduleDto], hint: PortalContext) async {
+        guard let payload = try? OfflineSubjectsScheduleCodec.encodeSchedule(response),
+              let receipt = await offlineGrantSource.receipt(for: .schedule, matching: hint) else { return }
+        _ = await OfflinePersistenceRuntime.saveAuthorizedSnapshot(
+            module: .schedule, payload: payload, grant: receipt, matching: hint
+        )
+    }
+
+    private func cachedSubjects(_ context: StudentDashboardContext) async -> [StudentDashboardSubject]? {
+        guard let hint = context.offlineSelectionHint,
+              let snapshot = try? await OfflinePersistenceRuntime.read(module: .subjects, matching: hint) else { return nil }
+        return try? OfflineSubjectsScheduleCodec.decodeSubjects(snapshot.payload)
+    }
+
+    private func cachedSchedule(_ context: StudentDashboardContext) async -> [StudentDashboardScheduleEntry]? {
+        guard let hint = context.offlineSelectionHint,
+              let snapshot = try? await OfflinePersistenceRuntime.read(module: .schedule, matching: hint) else { return nil }
+        return try? OfflineSubjectsScheduleCodec.decodeSchedule(snapshot.payload)
+    }
+
+    private func isTemporaryRequestFailure(_ error: HTTPClientError) -> Bool {
+        switch error {
+        case .networkUnavailable, .timedOut:
+            true
+        case .http(let status, _):
+            status == 429 || (500...599).contains(status)
+        case .invalidURL, .encoding, .invalidResponse, .decoding, .cancelled:
+            false
         }
     }
 

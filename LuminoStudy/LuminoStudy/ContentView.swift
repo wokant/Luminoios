@@ -18,7 +18,12 @@ struct ContentView: View {
             contextPreferenceStore = UserDefaultsPortalContextPreferenceStore()
         } else {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--ui-test-auth-fixture") {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant"),
+               let suiteName = ProcessInfo.processInfo.environment["LUMINO_UI_TEST_CONTEXT_SUITE"],
+               let defaults = UserDefaults(suiteName: suiteName) {
+                repository = Self.makeDefaultRepository(offlineTestNamespace: Self.offlineTestNamespace(from: suiteName))
+                contextPreferenceStore = UserDefaultsPortalContextPreferenceStore(defaults: defaults)
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-auth-fixture") {
                 repository = UITestAuthenticationRepository()
                 let suiteName = "com.wokant.LuminoStudy.uitest.\(UUID().uuidString)"
                 contextPreferenceStore = UserDefaultsPortalContextPreferenceStore(
@@ -38,16 +43,24 @@ struct ContentView: View {
             authenticationRepository: repository,
             preferenceStore: contextPreferenceStore
         )
-        let login = LoginViewModel(repository: repository) { [weak appRouter] snapshot in
-            appRouter?.authenticationDidChange(snapshot)
-        }
+        let login = LoginViewModel(
+            repository: repository,
+            restoreOfflinePortal: { [weak appRouter] in
+                guard let hint = contextPreferenceStore.uniqueSavedContextHint(),
+                      let verified = await OfflinePersistenceRuntime.restoreOfflineAccess(matching: hint) else {
+                    return false
+                }
+                return appRouter?.completeOfflineStartup(verified, matching: hint) == true
+            },
+            onAuthenticationChange: { [weak appRouter] snapshot in
+                appRouter?.authenticationDidChange(snapshot)
+            }
+        )
         appRouter.onOfflineContextInvalidated = {
             OfflinePersistenceRuntime.blockAndInvalidateAll()
         }
-        appRouter.onOfflineContextValidated = {
-            Task { @MainActor in
-                _ = await OfflinePersistenceRuntime.authorizeAfterBackendValidation()
-            }
+        appRouter.onOfflineContextValidated = { context in
+            _ = await OfflinePersistenceRuntime.authorizeAfterBackendValidation(matching: context)
         }
         appRouter.onLogoutRequested = { [weak login, weak appRouter] in
             Task { @MainActor in
@@ -83,16 +96,26 @@ struct ContentView: View {
         }
         let dashboardRepository: any StudentDashboardRepository
         #if DEBUG
+        let offlineGrantSource: any OfflineGrantReceiptSource =
+            ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant")
+                ? Self.makeUITestOfflineGrantReceiptSource()
+                : NoOfflineGrantReceiptSource()
+        #else
+        let offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource()
+        #endif
+        #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-test-dashboard-fixture") {
             dashboardRepository = UITestStudentDashboardRepository()
         } else {
             dashboardRepository = (try? MobileAppDependencies.makeStudentDashboardRepository(
-                authenticationRepository: repository
+                authenticationRepository: repository,
+                offlineGrantSource: offlineGrantSource
             )) ?? UnconfiguredStudentDashboardRepository()
         }
         #else
         dashboardRepository = (try? MobileAppDependencies.makeStudentDashboardRepository(
-            authenticationRepository: repository
+            authenticationRepository: repository,
+            offlineGrantSource: offlineGrantSource
         )) ?? UnconfiguredStudentDashboardRepository()
         #endif
         _router = StateObject(wrappedValue: appRouter)
@@ -176,13 +199,49 @@ struct ContentView: View {
         .accessibilityIdentifier("closingSessionScreen")
     }
 
-    private static func makeDefaultRepository() -> any AuthenticationRepository {
+    private static func makeDefaultRepository(offlineTestNamespace: String? = nil) -> any AuthenticationRepository {
         do {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
+                guard let offlineTestNamespace else { return UnconfiguredAuthenticationRepository() }
+                return try MobileAppDependencies.makeAuthenticationRepository(
+                    tokenStore: KeychainRefreshTokenStore(
+                        service: "com.wokant.LuminoStudy.uitest.\(offlineTestNamespace).session"
+                    ),
+                    pendingLogoutStore: KeychainPendingMobileLogoutStore(
+                        service: "com.wokant.LuminoStudy.uitest.\(offlineTestNamespace).pending-logout"
+                    )
+                )
+            }
+            #endif
             return try MobileAppDependencies.makeAuthenticationRepository()
         } catch {
             return UnconfiguredAuthenticationRepository()
         }
     }
+
+    #if DEBUG
+    private static func offlineTestNamespace(from suiteName: String) -> String? {
+        let prefix = "com.wokant.LuminoStudy.uitest.offline-context."
+        guard suiteName.hasPrefix(prefix) else { return nil }
+        let suffix = String(suiteName.dropFirst(prefix.count))
+        guard let uuid = UUID(uuidString: suffix) else { return nil }
+        return uuid.uuidString.lowercased()
+    }
+
+    private static func makeUITestOfflineGrantReceiptSource() -> any OfflineGrantReceiptSource {
+        guard let suiteName = ProcessInfo.processInfo.environment["LUMINO_UI_TEST_CONTEXT_SUITE"],
+              let testID = offlineTestNamespace(from: suiteName) else {
+            return NoOfflineGrantReceiptSource()
+        }
+        let namespace = "uitest-\(testID)"
+        return UITestOfflineGrantReceiptSource(
+            keyVault: KeychainOfflineKeyVault(
+                bundleIdentifier: "com.wokant.LuminoStudy.\(namespace)"
+            )
+        )
+    }
+    #endif
 }
 
 private struct UnconfiguredStudentDashboardRepository: StudentDashboardRepository {

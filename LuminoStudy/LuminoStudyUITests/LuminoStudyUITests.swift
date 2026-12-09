@@ -1,8 +1,80 @@
+import Foundation
+import Network
 import XCTest
 
 final class LuminoStudyUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
+    }
+
+    @MainActor
+    func testSimulatorControlCenterWiFiAccessibilityProbeWithoutMutation() throws {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        var controlCenterOpened = false
+        defer {
+            if controlCenterOpened {
+                let bottom = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96))
+                let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
+                bottom.press(forDuration: 0.1, thenDragTo: top)
+            }
+        }
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(springboard.waitForExistence(timeout: 5))
+        let statusBar = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.01))
+        let controlCenterBody = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.58))
+        statusBar.press(forDuration: 0.1, thenDragTo: controlCenterBody)
+        controlCenterOpened = true
+
+        let wifiAccessibilityElement = springboard.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Wi")
+        ).firstMatch
+        _ = wifiAccessibilityElement.waitForExistence(timeout: 5)
+
+        let normalize = { (value: String) -> String in
+            value.lowercased()
+                .replacingOccurrences(of: "‑", with: "-")
+                .replacingOccurrences(of: "–", with: "-")
+                .replacingOccurrences(of: "−", with: "-")
+        }
+        let wifiButtons = springboard.buttons.allElementsBoundByIndex.filter {
+            normalize("\($0.identifier) \($0.label)").contains("wi-fi")
+        }
+        let wifiSwitches = springboard.switches.allElementsBoundByIndex.filter {
+            normalize("\($0.identifier) \($0.label)").contains("wi-fi")
+        }
+        let wifiControls = wifiButtons + wifiSwitches
+        let stateReadings = wifiControls.map { control -> String in
+            let value = normalize(control.value as? String ?? "")
+            let label = normalize(control.label)
+            if ["1", "on", "true", "connected"].contains(value) { return "ON" }
+            if ["0", "off", "false", "disconnected"].contains(value) { return "OFF" }
+            if label.contains("not connected") || label.contains("disconnected") || label.contains("wifi off") {
+                return "OFF"
+            }
+            if label.contains("connected") || label.contains("wifi on") { return "ON" }
+            if control.isSelected { return "SELECTED_STATE_ONLY" }
+            return "UNKNOWN"
+        }
+        let report: [String: Any] = [
+            "probe": "Control Center accessibility; read-only",
+            "controlCenterOpenedBy": "top-right edge swipe",
+            "wifiActionableControlCount": wifiControls.count,
+            "wifiButtonCount": wifiButtons.count,
+            "wifiSwitchCount": wifiSwitches.count,
+            "wifiStateReadings": stateReadings,
+            "rawLabelsPersisted": false,
+            "rawValuesPersisted": false,
+            "controlsTapped": false,
+        ]
+        let attachment = XCTAttachment(string: String(data: try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]), encoding: .utf8) ?? "{}")
+        attachment.name = "LS-SP02-05 Control Center Wi-Fi probe (sanitized)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        XCTAssertEqual(wifiControls.count, 1, "Control Center must expose exactly one accessible Wi-Fi button or switch")
+        XCTAssertNotEqual(stateReadings.first, "UNKNOWN", "Wi-Fi state must be explicitly readable; no state was changed")
+        XCTAssertNotEqual(stateReadings.first, "SELECTED_STATE_ONLY", "Selection alone does not establish network availability")
     }
 
     @MainActor
@@ -360,6 +432,391 @@ final class LuminoStudyUITests: XCTestCase {
         XCTAssertTrue(expectedSubject.waitForExistence(timeout: 10), "The live schedule must contain the synthetic assigned subject")
         XCTAssertTrue(expectedRoom.waitForExistence(timeout: 10), "The live schedule must contain the assigned synthetic room")
         attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule")
+    }
+
+    @MainActor
+    func testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              let parsedURL = URL(string: baseURL) else {
+            throw XCTSkip("The isolated synthetic Backend and credentials are required")
+        }
+
+        let physicalBridgeEnabled = environment["LUMINO_UI_TEST_TLS_HOST"] != nil
+        guard (physicalBridgeEnabled && parsedURL.scheme == "https") || (!physicalBridgeEnabled && parsedURL.host == "127.0.0.1") else {
+            throw XCTSkip("The run-owned HTTPS private Wi-Fi bridge or isolated loopback Backend is required")
+        }
+
+        let app = XCUIApplication()
+        let pathObserver = physicalBridgeEnabled ? PhysicalNetworkPathObserver() : nil
+        let contextSuiteName = "com.wokant.LuminoStudy.uitest.offline-context.\(UUID().uuidString.lowercased())"
+        UserDefaults(suiteName: contextSuiteName)?.removePersistentDomain(forName: contextSuiteName)
+        func configureLaunch() {
+            app.launchArguments = physicalBridgeEnabled
+                ? ["--ui-test-offline-signed-grant", "--lumino-ui-test-tls-bridge"]
+                : ["--ui-test-offline-signed-grant"]
+            app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+            app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+            app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = contextSuiteName
+            for key in ["LUMINO_UI_TEST_TLS_HOST", "LUMINO_UI_TEST_TLS_PORT", "LUMINO_UI_TEST_TLS_CA_PEM_BASE64", "LUMINO_UI_TEST_BRIDGE_TOKEN"] {
+                if let value = environment[key] { app.launchEnvironment[key] = value }
+            }
+        }
+        var hasAuthenticated = false
+        defer {
+            if app.state != .runningForeground {
+                configureLaunch()
+                app.launch()
+            }
+            if hasAuthenticated { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+            UserDefaults(suiteName: contextSuiteName)?.removePersistentDomain(forName: contextSuiteName)
+        }
+
+        if let pathObserver {
+            let initialPathSatisfied = await pathObserver.waitFor(.satisfied, timeout: 15)
+            XCTAssertTrue(initialPathSatisfied, "The physical device must start with a usable network path")
+        }
+        configureLaunch()
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        app.buttons["loginSubmitButton"].tap()
+
+        if physicalBridgeEnabled {
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let localNetworkAlert = springboard.alerts.matching(
+                NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "local network", "red local")
+            ).firstMatch
+            if localNetworkAlert.waitForExistence(timeout: 8) {
+                print("LS-SP02-05 OWNER ACTION: allow Lumino Study to access the local network in the iOS prompt.")
+                let alertDismissed = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "exists == false"),
+                    object: localNetworkAlert
+                )
+                let result = await XCTWaiter.fulfillment(of: [alertDismissed], timeout: 120)
+                XCTAssertEqual(result, .completed, "The local-network permission prompt must be resolved by the device owner")
+            }
+        }
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let institution = app.buttons.matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")
+            ).firstMatch
+            XCTAssertTrue(institution.waitForExistence(timeout: 5))
+            institution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let student = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(student.waitForExistence(timeout: 5))
+            student.tap()
+        }
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        hasAuthenticated = true
+
+        let scheduleTab = app.tabBars.buttons["Horario"]
+        XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10))
+        scheduleTab.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentSchedule"].waitForExistence(timeout: 20))
+        let previousScheduleDay = app.buttons["studentSchedulePreviousDay"]
+        XCTAssertTrue(previousScheduleDay.waitForExistence(timeout: 5))
+        let expectedScheduleSubject = app.staticTexts["Synthetic Mobile Mathematics"]
+        let expectedScheduleRoom = app.staticTexts["Synthetic Mobile Room 9A"]
+        for _ in 0..<7 where !expectedScheduleRoom.exists {
+            previousScheduleDay.tap()
+        }
+        XCTAssertTrue(expectedScheduleSubject.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Room 9A"].waitForExistence(timeout: 10))
+        attachLiveScreenshot(app, name: "LS-SP02-05-ios-schedule-online")
+
+        let subjectsTab = app.tabBars.buttons["Asignaturas"]
+        XCTAssertTrue(subjectsTab.waitForExistence(timeout: 5))
+        subjectsTab.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP02-05-ios-subjects-online")
+        app.terminate()
+
+        var physicalPathBecameUnavailable = true
+        if let pathObserver {
+            print("LS-SP02-05 OWNER ACTION: enable Airplane Mode and confirm Wi-Fi is off; keep it enabled until populated offline Subjects and Schedule are visible.")
+            physicalPathBecameUnavailable = await pathObserver.waitFor(.unsatisfied, timeout: 180)
+            if physicalPathBecameUnavailable {
+                attachConnectivityTransition("physical_path=unsatisfied; observer=Network.NWPathMonitor")
+            }
+        } else {
+            try await setSyntheticProxyAvailability(baseURL: baseURL, available: false)
+        }
+        var offlineSubjectsAvailable = false
+        var offlineScheduleAvailable = false
+        if pathObserver == nil || physicalPathBecameUnavailable {
+            configureLaunch()
+            app.launch()
+            let offlineSubjectsTab = app.tabBars.buttons["Asignaturas"]
+            if offlineSubjectsTab.waitForExistence(timeout: 20) {
+                offlineSubjectsTab.tap()
+                offlineSubjectsAvailable = app.staticTexts["Consulta sin conexión"].waitForExistence(timeout: 10)
+                    && app.staticTexts["Última actualización"].exists
+                    && (app.staticTexts["Información actualizada"].exists || app.staticTexts["Información desactualizada"].exists)
+                    && app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 10)
+                if offlineSubjectsAvailable { attachLiveScreenshot(app, name: "LS-SP02-05-ios-subjects-offline-cold-start") }
+            }
+            if pathObserver == nil { XCTAssertTrue(offlineSubjectsAvailable, "Authorized cached Subjects must render after offline cold start") }
+
+            let offlineScheduleTab = app.tabBars.buttons["Horario"]
+            if offlineScheduleTab.waitForExistence(timeout: 5) {
+                offlineScheduleTab.tap()
+                let offlineBannerVisible = app.staticTexts["Consulta sin conexión"].waitForExistence(timeout: 10)
+                let timestampVisible = app.staticTexts["Última actualización"].exists
+                    && (app.staticTexts["Información actualizada"].exists || app.staticTexts["Información desactualizada"].exists)
+                let previousDay = app.buttons["studentSchedulePreviousDay"]
+                let previousDayAvailable = previousDay.waitForExistence(timeout: 5)
+                let monday = app.staticTexts.matching(
+                    NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Monday", "lunes")
+                ).firstMatch
+                if previousDayAvailable {
+                    for _ in 0..<7 where !monday.exists { previousDay.tap() }
+                }
+                let cachedSubjectVisible = app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 10)
+                let civilTimeVisible = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "8:00")).firstMatch.exists
+                let minimizedRoomField = !app.staticTexts["Synthetic Mobile Room 9A"].exists
+                offlineScheduleAvailable = offlineBannerVisible && timestampVisible && cachedSubjectVisible
+                    && previousDayAvailable && monday.exists && civilTimeVisible && minimizedRoomField
+                print("LS-SP02-05 OFFLINE CHECK: subjects=\(offlineSubjectsAvailable), schedule=\(offlineScheduleAvailable), scheduleBanner=\(offlineBannerVisible), scheduleTimestamp=\(timestampVisible), cachedSubject=\(cachedSubjectVisible), previousDayControl=\(previousDayAvailable), monday=\(monday.exists), civilTime=\(civilTimeVisible), minimizedRoom=\(minimizedRoomField).")
+                if offlineScheduleAvailable { attachLiveScreenshot(app, name: "LS-SP02-05-ios-schedule-offline-cold-start") }
+            }
+            if pathObserver == nil { XCTAssertTrue(offlineScheduleAvailable, "Authorized cached Schedule must render after offline cold start") }
+        }
+
+        if app.state == .runningForeground && app.tabBars.buttons["Asignaturas"].exists { app.tabBars.buttons["Asignaturas"].tap() }
+        let offlineStatus = app.staticTexts["Consulta sin conexión"]
+        if pathObserver == nil { XCTAssertTrue(offlineStatus.waitForExistence(timeout: 5)) }
+        if let pathObserver {
+            print("LS-SP02-05 OWNER ACTION: disable Airplane Mode and restore Wi-Fi; wait for the online context to return.")
+            let pathBecameAvailable = await pathObserver.waitFor(.satisfied, timeout: 180)
+            var statusResult = XCTWaiter.Result.timedOut
+            if physicalPathBecameUnavailable && app.state == .runningForeground {
+                let statusRemoved = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "exists == false"),
+                    object: offlineStatus
+                )
+                statusResult = await XCTWaiter.fulfillment(of: [statusRemoved], timeout: 30)
+            }
+            XCTAssertTrue(physicalPathBecameUnavailable, "NWPathMonitor must observe an actual offline transition")
+            XCTAssertTrue(pathBecameAvailable, "NWPathMonitor must observe actual connectivity restoration")
+            XCTAssertEqual(statusResult, .completed, "The application must leave offline mode after its real path callback")
+            XCTAssertTrue(app.buttons["portalContextMenu"].exists, "Backend revalidation must preserve the authorized student context")
+            XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 20))
+            XCTAssertTrue(offlineSubjectsAvailable, "The encrypted Subjects cache must render after offline relaunch")
+            XCTAssertTrue(offlineScheduleAvailable, "The encrypted Schedule cache must render after offline relaunch")
+            attachConnectivityTransition("physical_path=unsatisfied->satisfied; observer=Network.NWPathMonitor")
+            attachLiveScreenshot(app, name: "LS-SP02-05-ios-subjects-reconnected")
+            if app.tabBars.buttons["Horario"].waitForExistence(timeout: 5) {
+                app.tabBars.buttons["Horario"].tap()
+                if app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 20) {
+                    attachLiveScreenshot(app, name: "LS-SP02-05-ios-schedule-reconnected")
+                }
+            }
+        } else {
+            try await setSyntheticProxyAvailability(baseURL: baseURL, available: true)
+            let reconnectButton = app.buttons["Reanudar conexión de prueba"]
+            XCTAssertTrue(reconnectButton.waitForExistence(timeout: 5))
+            reconnectButton.tap()
+            let statusRemoved = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "exists == false"),
+                object: offlineStatus
+            )
+            await fulfillment(of: [statusRemoved], timeout: 20)
+            XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["portalContextMenu"].exists, "Successful Backend revalidation must preserve the student portal context")
+            attachLiveScreenshot(app, name: "LS-SP02-05-ios-subjects-reconnected")
+        }
+
+        app.terminate()
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launch()
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        XCTAssertTrue(logoutLiveSessionIfPresent(app), "The online session must be cleanly invalidated after the offline assertions")
+        hasAuthenticated = false
+    }
+
+    @MainActor
+    func testSubjectsScheduleRefreshAfterRealSimulatorWiFiRecovery() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            throw XCTSkip("The isolated loopback Backend and synthetic student credentials are required")
+        }
+
+        let app = XCUIApplication()
+        let contextSuiteName = "com.wokant.LuminoStudy.uitest.nwpath-context.\(UUID().uuidString)"
+        UserDefaults(suiteName: contextSuiteName)?.removePersistentDomain(forName: contextSuiteName)
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        var hasAuthenticated = false
+        var wifiWasChanged = false
+        defer {
+            if wifiWasChanged {
+                if settings.state != .runningForeground { settings.launch() }
+                let wifiSwitch = settings.switches.matching(
+                    NSPredicate(format: "label CONTAINS[c] %@", "Wi-Fi")
+                ).firstMatch
+                if wifiSwitch.waitForExistence(timeout: 10), (wifiSwitch.value as? String) == "0" {
+                    wifiSwitch.tap()
+                }
+                XCTAssertTrue(wifiSwitch.waitForExistence(timeout: 10), "The Simulator Wi-Fi switch must remain available for restoration")
+                XCTAssertEqual(wifiSwitch.value as? String, "1", "Simulator Wi-Fi must be restored to its verified ON baseline")
+                attachConnectivityTransition("simulator_wifi=ON; restoration=verified")
+                app.activate()
+            }
+            if app.state != .runningForeground {
+                app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+                app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+                app.launchArguments = ["--ui-test-offline-signed-grant"]
+                app.launch()
+            }
+            if hasAuthenticated { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+            UserDefaults(suiteName: contextSuiteName)?.removePersistentDomain(forName: contextSuiteName)
+        }
+
+        app.launchArguments = ["--ui-test-offline-signed-grant"]
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = contextSuiteName
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let institution = app.buttons.matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")
+            ).firstMatch
+            XCTAssertTrue(institution.waitForExistence(timeout: 5))
+            institution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let student = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(student.waitForExistence(timeout: 5))
+            student.tap()
+        }
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+        hasAuthenticated = true
+
+        let scheduleTab = app.tabBars.buttons["Horario"]
+        XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10))
+        scheduleTab.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentSchedule"].waitForExistence(timeout: 20))
+        let previousDay = app.buttons["studentSchedulePreviousDay"]
+        XCTAssertTrue(previousDay.waitForExistence(timeout: 5))
+        let monday = app.staticTexts.matching(
+            NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Monday", "lunes")
+        ).firstMatch
+        let expectedScheduleSubject = app.staticTexts["Synthetic Mobile Mathematics"]
+        for _ in 0..<7 where !expectedScheduleSubject.exists { previousDay.tap() }
+        XCTAssertTrue(expectedScheduleSubject.waitForExistence(timeout: 10))
+        XCTAssertTrue(monday.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "8:00")).firstMatch.exists)
+        attachLiveScreenshot(app, name: "LS-SP02-05-ios-nwpath-schedule-online")
+
+        app.tabBars.buttons["Asignaturas"].tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP02-05-ios-nwpath-subjects-online")
+        app.terminate()
+
+        // Device-scoped guard: never alter a baseline that is off, unavailable, or ambiguous.
+        settings.launch()
+        let wifiRow = settings.cells.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Wi-Fi")
+        ).firstMatch
+        guard wifiRow.waitForExistence(timeout: 10) else {
+            XCTFail("Cannot identify the Simulator Wi-Fi settings row; no connectivity state was changed")
+            return
+        }
+        wifiRow.tap()
+        let wifiSwitch = settings.switches.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Wi-Fi")
+        ).firstMatch
+        guard wifiSwitch.waitForExistence(timeout: 10),
+              (wifiSwitch.value as? String) == "1" else {
+            XCTFail("Simulator Wi-Fi baseline was not unambiguously ON; no connectivity state was changed")
+            return
+        }
+        attachConnectivityTransition("simulator_wifi_baseline=ON")
+        wifiSwitch.tap()
+        wifiWasChanged = true
+        XCTAssertEqual(wifiSwitch.value as? String, "0", "The Simulator Wi-Fi switch must confirm OFF")
+        attachConnectivityTransition("simulator_wifi=OFF; selector=Settings.Wi-Fi")
+        settings.terminate()
+
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = contextSuiteName
+        app.launch()
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.tabBars.buttons["Asignaturas"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Asignaturas"].tap()
+        XCTAssertTrue(app.staticTexts["Consulta sin conexión"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 10))
+        attachLiveScreenshot(app, name: "LS-SP02-05-ios-nwpath-subjects-offline")
+
+        settings.launch()
+        let restoreSwitch = settings.switches.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Wi-Fi")
+        ).firstMatch
+        XCTAssertTrue(restoreSwitch.waitForExistence(timeout: 10))
+        XCTAssertEqual(restoreSwitch.value as? String, "0", "Wi-Fi must still be OFF before the recovery transition")
+        restoreSwitch.tap()
+        let wifiRestored = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1"),
+            object: restoreSwitch
+        )
+        await fulfillment(of: [wifiRestored], timeout: 10)
+        XCTAssertEqual(restoreSwitch.value as? String, "1")
+        attachConnectivityTransition("simulator_wifi=ON; transition=OFF_to_ON")
+        settings.terminate()
+
+        app.activate()
+        let offlineStatus = app.staticTexts["Consulta sin conexión"]
+        let statusRemoved = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: offlineStatus
+        )
+        await fulfillment(of: [statusRemoved], timeout: 30)
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Mathematics"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["portalContextMenu"].exists, "Backend revalidation after the real path transition must preserve the student context")
+        attachLiveScreenshot(app, name: "LS-SP02-05-ios-nwpath-subjects-reconnected")
+        XCTAssertTrue(logoutLiveSessionIfPresent(app), "The online session must be invalidated after the recovery assertions")
+        hasAuthenticated = false
+    }
+
+    @MainActor
+    private func attachConnectivityTransition(_ value: String) {
+        let attachment = XCTAttachment(string: value)
+        attachment.name = "LS-SP02-05 NWPath Simulator Wi-Fi transition"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor
@@ -1600,6 +2057,24 @@ final class LuminoStudyUITests: XCTestCase {
         add(attachment)
     }
 
+    private func setSyntheticProxyAvailability(baseURL: String, available: Bool) async throws {
+        guard var components = URLComponents(string: baseURL),
+              components.scheme == "http",
+              components.host == "127.0.0.1",
+              components.port != nil else {
+            throw XCTSkip("The synthetic recovery control must remain on the run-owned loopback proxy")
+        }
+        components.path = available ? "/__test-controls__/online" : "/__test-controls__/offline"
+        components.query = nil
+        components.fragment = nil
+        let endpoint = try XCTUnwrap(components.url)
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 3
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "The run-owned loopback proxy control must acknowledge the requested state")
+    }
+
     @MainActor
     private func attachDashboardDiagnostic(_ app: XCUIApplication) -> String {
         let dashboardRootVisible = app.descendants(matching: .any)["studentDashboard"].exists
@@ -1642,4 +2117,40 @@ final class LuminoStudyUITests: XCTestCase {
         return login.waitForExistence(timeout: 15)
     }
 
+}
+
+private final class PhysicalNetworkPathObserver: @unchecked Sendable {
+    private let monitor = NWPathMonitor()
+    private let queue = DispatchQueue(label: "com.wokant.LuminoStudy.uitest.physical-path-observer")
+    private let lock = NSLock()
+    private var currentStatus: NWPath.Status?
+
+    private func hasStatus(_ status: NWPath.Status) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentStatus == status
+    }
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            lock.lock()
+            currentStatus = path.status
+            lock.unlock()
+        }
+        monitor.start(queue: queue)
+    }
+
+    func waitFor(_ status: NWPath.Status, timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if hasStatus(status) { return true }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return false
+    }
+
+    deinit {
+        monitor.cancel()
+    }
 }

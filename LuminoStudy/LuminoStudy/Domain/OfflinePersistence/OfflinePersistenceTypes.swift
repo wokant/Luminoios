@@ -106,8 +106,47 @@ nonisolated struct OfflineStoredSnapshot: Sendable {
     let downloadedAt: Date
     let freshUntil: Date
     let retentionExpiresAt: Date
+    let freshnessBootSessionID: String
+    let freshnessAnchorUptime: TimeInterval
+    let freshnessRemainingAtAnchor: TimeInterval
 
-    func isFresh(at date: Date) -> Bool { date < freshUntil }
+    /// Freshness is measured only with the same boot's monotonic clock. Wall-clock
+    /// changes cannot make an expired snapshot fresh again.
+    func isFresh(using clock: any OfflineMonotonicClock) -> Bool {
+        guard clock.bootSessionID == freshnessBootSessionID,
+              clock.uptime >= freshnessAnchorUptime else { return false }
+        return clock.uptime - freshnessAnchorUptime < freshnessRemainingAtAnchor
+    }
+}
+
+/// Identity recovered only from a verified JWS in an authenticated encrypted envelope.
+nonisolated struct OfflineAuthorizedContext: Equatable, Hashable, Sendable {
+    let userID: String
+    let sessionID: String
+    let deviceThumbprint: String
+    let institutionID: String
+    let role: String
+    let studentID: String
+    let contextRevision: String
+    let grantID: String
+    let backendValidatedAt: Date
+
+    init(scope: OfflineSnapshotScope, grantID: String, backendValidatedAt: Date) {
+        userID = scope.userID
+        sessionID = scope.sessionID
+        deviceThumbprint = scope.deviceThumbprint
+        institutionID = scope.institutionID
+        role = scope.role
+        studentID = scope.studentID
+        contextRevision = scope.contextRevision
+        self.grantID = grantID
+        self.backendValidatedAt = backendValidatedAt
+    }
+}
+
+nonisolated struct OfflineAuthorizedSnapshotAccess: Sendable {
+    let context: OfflineAuthorizedContext
+    let scopes: [OfflineSnapshotScope]
 }
 
 nonisolated enum OfflinePersistenceError: Error, Equatable, Sendable {

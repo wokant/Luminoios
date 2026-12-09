@@ -86,6 +86,20 @@
           }
         }
       },
+      "Consulta sin conexión" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline access" } },
+          "es" : { "stringUnit" : { "state" : "translated", "value" : "Consulta sin conexión" } }
+        }
+      },
+      "Acceso validado" : {
+        "extractionState" : "manual",
+        "localizations" : {
+          "en" : { "stringUnit" : { "state" : "translated", "value" : "Access validated" } },
+          "es" : { "stringUnit" : { "state" : "translated", "value" : "Acceso validado" } }
+        }
+      },
       "Day unavailable" : {
         "extractionState" : "manual",
         "localizations" : {
@@ -2391,6 +2405,27 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "The schedule could not be loaded" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cargar el horario" } }
+      }
+    },
+    "Información actualizada" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Data is up to date" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Información actualizada" } }
+      }
+    },
+    "Información desactualizada" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Data is out of date" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Información desactualizada" } }
+      }
+    },
+    "Última actualización" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Last updated" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Última actualización" } }
       }
     }
   },
