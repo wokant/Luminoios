@@ -133,6 +133,183 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveStudentAttendanceEncryptedSnapshotSurvivesOfflineRelaunch() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            throw XCTSkip("The isolated synthetic Attendance Backend and student credentials are required")
+        }
+
+        let suiteName = "com.wokant.LuminoStudy.uitest.offline-context.\(UUID().uuidString.lowercased())"
+        let app = XCUIApplication()
+        func configureLaunch() {
+            app.launchArguments = ["--ui-test-offline-signed-grant"]
+            app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+            app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+            app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = suiteName
+        }
+        defer {
+            if app.state == .runningForeground { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+
+        configureLaunch()
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        app.launch()
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let institution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(institution.waitForExistence(timeout: 5))
+            institution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let student = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(student.waitForExistence(timeout: 5))
+            student.tap()
+        }
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+
+        let attendanceLink = app.buttons["studentDashboardOpenAttendance"]
+        XCTAssertTrue(attendanceLink.waitForExistence(timeout: 20))
+        attendanceLink.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        let periodPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Attendance Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-online-selected-period")
+
+        try await setSyntheticProxyAvailability(baseURL: baseURL, available: false)
+        app.terminate()
+        configureLaunch()
+        app.launch()
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30), "A still-valid signed context must restore the student portal offline")
+        let moreTab = app.buttons["ellipsis"]
+        XCTAssertTrue(moreTab.waitForExistence(timeout: 10), "The existing student navigation must remain available after relaunch")
+        moreTab.tap()
+        let restoredAttendanceLink = app.buttons["portalDestination-Asistencia"]
+        XCTAssertTrue(restoredAttendanceLink.waitForExistence(timeout: 10), "The existing Attendance destination must remain available offline")
+        restoredAttendanceLink.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["studentAttendance"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 15))
+        let offlineStatus = app.descendants(matching: .any)["studentAttendanceOfflineStatus"]
+        let storedInformation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Información almacenada")).firstMatch
+        XCTAssertTrue(offlineStatus.exists || storedInformation.exists)
+        XCTAssertTrue(app.staticTexts["Ausente"].exists || app.staticTexts["Absent"].exists)
+        XCTAssertFalse(app.staticTexts["Synthetic attendance note."].exists, "Notes are excluded from offline Attendance snapshots")
+        XCTAssertFalse(app.staticTexts["Synthetic Attendance Teacher"].exists, "Teacher data is excluded from offline Attendance snapshots")
+        let dateLabels = app.staticTexts.matching(identifier: "studentAttendanceDate").allElementsBoundByIndex.map(\.label)
+        XCTAssertTrue(dateLabels.contains { $0.localizedCaseInsensitiveContains("2 dic") || $0.localizedCaseInsensitiveContains("Dec 2") })
+        let restoredPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(restoredPicker.label.contains("Synthetic Attendance Period 1"), "The authorized cached period must be restored")
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-offline-relaunch")
+
+        try await setSyntheticProxyAvailability(baseURL: baseURL, available: true)
+        app.terminate()
+        configureLaunch()
+        app.launch()
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30), "The online session must remain recoverable after proxy restoration")
+    }
+
+    @MainActor
+    func testLiveStudentAttendanceRetryAfterServiceUnavailable() throws {
+        let app = try launchLiveAttendanceStudent()
+        defer { _ = logoutLiveSessionIfPresent(app) }
+
+        openAttendance(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        let periodPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Attendance Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+        XCTAssertTrue(periodPicker.label.contains("Synthetic Attendance Period 1"), "The selected period must be visible before the controlled 503")
+        XCTAssertTrue(periodPicker.exists, "The selected period must remain visible while its filtered request is in flight")
+        let loadingIndicator = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Actualizando asistencia")).firstMatch
+        XCTAssertTrue(loadingIndicator.waitForExistence(timeout: 3), "The filtered Attendance request must display its loading state")
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-loading-period-selected")
+
+        let retry = app.buttons.matching(NSPredicate(format: "label CONTAINS[cd] %@", "Reintentar")).firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 20), "The filtered HTTP 503 without an exact cached snapshot must expose a recoverable Attendance error")
+        let selectedPeriodInError = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Synthetic Attendance Period 1")
+        ).firstMatch
+        XCTAssertTrue(selectedPeriodInError.waitForExistence(timeout: 5), "The selected period must remain visible in the error state")
+        XCTAssertTrue(selectedPeriodInError.label.contains("Synthetic Attendance Period 1"))
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-http-503")
+        retry.tap()
+
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(periodPicker.label.contains("Synthetic Attendance Period 1"), "The selected period must remain visible while Retry is loading")
+        XCTAssertTrue(loadingIndicator.waitForExistence(timeout: 3), "Retry must display the loading state while repeating the same filter")
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-retry-loading-period-selected")
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Ausente"].exists || app.staticTexts["Absent"].exists)
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(periodPicker.label.contains("Synthetic Attendance Period 1"), "Recovery must retain the same selected period")
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-recovered-after-retry")
+    }
+
+    @MainActor
+    func testLiveStudentAttendance401BlocksCachedSnapshotAfterRefresh() throws {
+        let suiteName = "com.wokant.LuminoStudy.uitest.offline-context.\(UUID().uuidString.lowercased())"
+        let app = try launchLiveAttendanceStudent(offlineGrantSuiteName: suiteName)
+        defer {
+            _ = logoutLiveSessionIfPresent(app)
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+
+        openAttendance(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20), "The first online response must create the authorized Attendance snapshot")
+        XCTAssertTrue(app.staticTexts["Ausente"].exists || app.staticTexts["Absent"].exists)
+
+        let periodPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        app.buttons["Synthetic Attendance Period 1"].tap()
+        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].waitForExistence(timeout: 30), "A repeated 401 after a real refresh must return to Login")
+        XCTAssertFalse(app.staticTexts["Synthetic Attendance Mathematics"].exists, "Unauthorized Attendance must not fall back to the encrypted snapshot")
+        XCTAssertFalse(app.buttons["portalContextMenu"].exists)
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-401-cache-blocked")
+    }
+
+    @MainActor
+    func testLiveStudentAttendance403BlocksCachedSnapshot() throws {
+        let app = try launchLiveAttendanceStudent(offlineGrantSuiteName: "com.wokant.LuminoStudy.uitest.offline-context.\(UUID().uuidString.lowercased())")
+        defer { _ = logoutLiveSessionIfPresent(app) }
+
+        openAttendance(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Attendance Mathematics"].waitForExistence(timeout: 20), "The first online response must create the authorized Attendance snapshot")
+
+        let periodPicker = app.descendants(matching: .any)["studentAttendancePeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        app.buttons["Synthetic Attendance Period 1"].tap()
+        XCTAssertTrue(app.staticTexts["No tienes acceso a esta institución."].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["Synthetic Attendance Mathematics"].exists, "A 403 must invalidate and block the affected cached partition")
+        attachLiveScreenshot(app, name: "LS-SP02-08-ios-attendance-403-cache-blocked")
+    }
+
+    @MainActor
     private func runGradesOfflineRelaunch(staleSnapshot: Bool) async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
@@ -483,7 +660,7 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchLiveAttendanceStudent() throws -> XCUIApplication {
+    private func launchLiveAttendanceStudent(offlineGrantSuiteName: String? = nil) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
               let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
@@ -495,6 +672,11 @@ final class LuminoStudyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
         app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        if let offlineGrantSuiteName {
+            app.launchArguments = ["--ui-test-offline-signed-grant"]
+            app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = offlineGrantSuiteName
+            UserDefaults(suiteName: offlineGrantSuiteName)?.removePersistentDomain(forName: offlineGrantSuiteName)
+        }
         app.launch()
 
         let emailField = app.textFields["loginEmailField"]
@@ -522,6 +704,14 @@ final class LuminoStudyUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["portalContextMenu"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["Synthetic Mobile Student"].waitForExistence(timeout: 20))
         return app
+    }
+
+    @MainActor
+    private func openAttendance(in app: XCUIApplication) {
+        let link = app.buttons["studentDashboardOpenAttendance"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["studentAttendance"].waitForExistence(timeout: 20))
     }
 
     @MainActor

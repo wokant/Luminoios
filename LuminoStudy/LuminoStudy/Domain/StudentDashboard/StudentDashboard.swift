@@ -215,6 +215,32 @@ nonisolated struct StudentAttendance: Equatable, Sendable {
     let periods: [StudentAcademicPeriod]
     let items: [StudentAttendanceItem]
     let summary: StudentAttendanceSummary
+    let isOfflineSnapshot: Bool
+    let offlineSnapshotUpdatedAt: Date?
+    let offlineSnapshotIsFresh: Bool
+    let offlineSnapshotPeriodId: String?
+
+    init(
+        hasActiveEnrollment: Bool,
+        academicYearName: String?,
+        periods: [StudentAcademicPeriod],
+        items: [StudentAttendanceItem],
+        summary: StudentAttendanceSummary,
+        isOfflineSnapshot: Bool = false,
+        offlineSnapshotUpdatedAt: Date? = nil,
+        offlineSnapshotIsFresh: Bool = false,
+        offlineSnapshotPeriodId: String? = nil
+    ) {
+        self.hasActiveEnrollment = hasActiveEnrollment
+        self.academicYearName = academicYearName
+        self.periods = periods
+        self.items = items
+        self.summary = summary
+        self.isOfflineSnapshot = isOfflineSnapshot
+        self.offlineSnapshotUpdatedAt = offlineSnapshotUpdatedAt
+        self.offlineSnapshotIsFresh = offlineSnapshotIsFresh
+        self.offlineSnapshotPeriodId = offlineSnapshotPeriodId
+    }
 }
 
 nonisolated struct StudentAttendanceFilters: Equatable, Sendable {

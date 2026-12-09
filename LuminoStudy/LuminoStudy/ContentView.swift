@@ -236,6 +236,7 @@ struct ContentView: View {
         }
         let namespace = "uitest-\(testID)"
         return UITestOfflineGrantReceiptSource(
+            contextSuiteName: suiteName,
             keyVault: KeychainOfflineKeyVault(
                 bundleIdentifier: "com.wokant.LuminoStudy.\(namespace)"
             )

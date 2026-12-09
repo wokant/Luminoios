@@ -8,6 +8,8 @@ struct StudentDashboardView: View {
     @ObservedObject var viewModel: StudentDashboardViewModel
     let context: StudentDashboardContext
     let contextGeneration: UUID
+    var onAttendanceDestinationChange: ((Bool) -> Void)? = nil
+    var onAttendancePeriodSelectionChange: ((String) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -381,7 +383,9 @@ struct StudentDashboardView: View {
                 StudentAttendanceView(
                     viewModel: viewModel,
                     context: context,
-                    contextGeneration: contextGeneration
+                    contextGeneration: contextGeneration,
+                    onDestinationChange: onAttendanceDestinationChange,
+                    onPeriodSelectionChange: onAttendancePeriodSelectionChange
                 )
             } label: {
                 Label(locale.identifier.lowercased().hasPrefix("en") ? "View attendance" : "Consultar asistencia", systemImage: "person.text.rectangle")

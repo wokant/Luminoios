@@ -40,6 +40,11 @@ async function main() {
   const period = await prisma.academicPeriod.create({
     data: { academicYearId: academicYear.id, name: 'Synthetic Attendance Period 1', order: 1, startsOn: new Date('2026-08-01T00:00:00.000Z'), endsOn: new Date('2026-12-20T00:00:00.000Z') },
   });
+  if (process.argv.includes('--multiple-attendance-periods')) {
+    await prisma.academicPeriod.create({
+      data: { academicYearId: academicYear.id, name: 'Synthetic Attendance Period 2', order: 2, startsOn: new Date('2027-01-15T00:00:00.000Z'), endsOn: new Date('2027-05-31T00:00:00.000Z') },
+    });
+  }
   const classroom = await prisma.classroom.create({ data: { academicYearId: academicYear.id, name: 'Synthetic Mobile 9A', gradeLevel: '9' } });
   const subject = await prisma.subject.create({ data: { schoolId: school.id, name: 'Synthetic Attendance Mathematics', code: `AT-${runKey.slice(0, 8)}` } });
   const enrollment = await prisma.enrollment.create({ data: { studentId: student.id, classroomId: classroom.id, academicYearId: academicYear.id, status: 'ACTIVE' } });
@@ -56,6 +61,7 @@ async function main() {
     password,
     schoolLabel: 'Synthetic Mobile School',
     role: 'STUDENT',
+    academicYearId: academicYear.id,
     academicPeriodId: period.id,
     academicPeriodLabel: period.name,
     classroomLabel: classroom.name,

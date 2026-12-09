@@ -220,6 +220,8 @@ struct StudentAttendanceView: View {
     @ObservedObject var viewModel: StudentDashboardViewModel
     let context: StudentDashboardContext
     let contextGeneration: UUID
+    var onDestinationChange: ((Bool) -> Void)? = nil
+    var onPeriodSelectionChange: ((String) -> Void)? = nil
     @State private var presentationState = StudentAttendancePresentationState()
 
     var body: some View {
@@ -230,14 +232,13 @@ struct StudentAttendanceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loading:
                 if let attendance = presentationState.retainedAttendance {
-                    attendanceContent(attendance)
-                        .overlay(alignment: .top) {
-                            attendanceLoadingIndicator(copy("Actualizando asistencia…", "Updating attendance…"))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
-                                .background(.regularMaterial, in: Capsule())
-                                .padding(.top, 8)
-                        }
+                    VStack(alignment: .leading, spacing: 0) {
+                        attendanceLoadingIndicator(copy("Actualizando asistencia…", "Updating attendance…"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        attendanceContent(attendance)
+                    }
                 } else {
                     attendanceLoadingIndicator(copy("Cargando asistencia…", "Loading attendance…"))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -255,12 +256,26 @@ struct StudentAttendanceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: viewModel.attendanceState) { _, state in
             presentationState.retainLoadedAttendance(from: state)
+            if case .success(let attendance) = state, attendance.isOfflineSnapshot,
+               presentationState.selectedPeriodId.isEmpty,
+               let periodID = attendance.offlineSnapshotPeriodId {
+                presentationState.selectedPeriodId = periodID
+                onPeriodSelectionChange?(periodID)
+            } else if case .empty(let attendance) = state, attendance.isOfflineSnapshot,
+                      presentationState.selectedPeriodId.isEmpty,
+                      let periodID = attendance.offlineSnapshotPeriodId {
+                presentationState.selectedPeriodId = periodID
+                onPeriodSelectionChange?(periodID)
+            }
         }
+        .onAppear { onDestinationChange?(true) }
+        .onDisappear { onDestinationChange?(false) }
         .task(id: contextGeneration) {
             presentationState.activate(contextGeneration: contextGeneration)
             await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: presentationState.selectedPeriodId.isEmpty ? nil : presentationState.selectedPeriodId))
         }
         .onChange(of: presentationState.selectedPeriodId) { _, periodId in
+            onPeriodSelectionChange?(periodId)
             Task { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: periodId.isEmpty ? nil : periodId)) }
         }
         .accessibilityIdentifier("studentAttendance")
@@ -273,12 +288,32 @@ struct StudentAttendanceView: View {
             Text(label)
                 .accessibilityIdentifier("studentAttendanceLoadingIndicator")
         }
-            .tint(LuminoColors.loadingIndicator(for: colorScheme))
+        .tint(LuminoColors.loadingIndicator(for: colorScheme))
     }
 
     private func attendanceContent(_ attendance: StudentAttendance) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if attendance.isOfflineSnapshot {
+                    Label {
+                        let freshness = attendance.offlineSnapshotIsFresh
+                            ? copy("Actualizada", "Up to date")
+                            : copy("Desactualizada", "Out of date")
+                        if let updatedAt = attendance.offlineSnapshotUpdatedAt {
+                            Text(copy("Información almacenada", "Stored information"))
+                                + Text(" · \(freshness) · ")
+                                + Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
+                        } else {
+                            Text("\(copy("Información almacenada", "Stored information")) · \(freshness)")
+                        }
+                    } icon: {
+                        Image(systemName: "checkmark.icloud")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                    .accessibilityIdentifier("studentAttendanceOfflineStatus")
+                }
+
                 if !attendance.periods.isEmpty {
                     Picker(copy("Periodo académico", "Academic period"), selection: $presentationState.selectedPeriodId) {
                         Text(copy("Todos los periodos", "All periods")).tag("")
@@ -310,9 +345,11 @@ struct StudentAttendanceView: View {
                                 .foregroundStyle(statusColor(item.status))
                         }
                         Text(item.subjectName).font(.body)
-                        Text(item.teacherName)
-                            .font(.subheadline)
-                            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        if !item.teacherName.isEmpty {
+                            Text(item.teacherName)
+                                .font(.subheadline)
+                                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        }
                         if let note = item.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
                             Text(note)
                                 .font(.subheadline)
@@ -335,20 +372,41 @@ struct StudentAttendanceView: View {
     }
 
     private func emptyState(_ attendance: StudentAttendance) -> some View {
-        ContentUnavailableView(
-            copy("Asistencia", "Attendance"),
-            systemImage: "person.text.rectangle",
-            description: Text(attendance.hasActiveEnrollment
-                ? copy("No hay registros de asistencia para este periodo.", "There are no attendance records for this period.")
-                : copy("No hay una matrícula activa para consultar asistencia.", "There is no active enrollment to view attendance."))
-        )
+        VStack(spacing: 12) {
+            if attendance.isOfflineSnapshot {
+                Label {
+                    Text(copy("Información almacenada", "Stored information"))
+                        + Text(attendance.offlineSnapshotIsFresh
+                            ? " · \(copy("Actualizada", "Up to date"))"
+                            : " · \(copy("Desactualizada", "Out of date"))")
+                } icon: {
+                    Image(systemName: "checkmark.icloud")
+                }
+                .font(.caption)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                .accessibilityIdentifier("studentAttendanceOfflineStatus")
+            }
+            ContentUnavailableView(
+                copy("Asistencia", "Attendance"),
+                systemImage: "person.text.rectangle",
+                description: Text(attendance.hasActiveEnrollment
+                    ? copy("No hay registros de asistencia para este periodo.", "There are no attendance records for this period.")
+                    : copy("No hay una matrícula activa para consultar asistencia.", "There is no active enrollment to view attendance."))
+            )
+        }
     }
 
     private func failureState(_ failure: StudentDashboardFailure) -> some View {
         ContentUnavailableView {
             Label(copy("No se pudo cargar la asistencia", "Attendance could not be loaded"), systemImage: "exclamationmark.triangle")
         } description: {
-            Text(message(for: failure))
+            VStack(spacing: 8) {
+                Text(message(for: failure))
+                if let selectedPeriod = presentationState.retainedAttendance?.periods.first(where: { $0.id == presentationState.selectedPeriodId }) {
+                    Text(copy("Periodo seleccionado: \(selectedPeriod.name)", "Selected period: \(selectedPeriod.name)"))
+                        .accessibilityIdentifier("studentAttendanceSelectedPeriod")
+                }
+            }
         } actions: {
             Button(copy("Reintentar", "Retry")) {
                 Task { await viewModel.loadAttendance(context: context, filters: StudentAttendanceFilters(academicPeriodId: presentationState.selectedPeriodId.isEmpty ? nil : presentationState.selectedPeriodId)) }

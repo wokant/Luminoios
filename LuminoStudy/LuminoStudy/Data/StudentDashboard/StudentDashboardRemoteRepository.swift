@@ -5,17 +5,20 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
     private let authenticationRepository: any AuthenticationRepository
     private let offlineGrantSource: any OfflineGrantReceiptSource
     private let gradesOfflineCache: any StudentGradesOfflineCache
+    private let attendanceOfflineCache: any StudentAttendanceOfflineCache
 
     init(
         httpClient: any HTTPClient,
         authenticationRepository: any AuthenticationRepository,
         offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource(),
-        gradesOfflineCache: any StudentGradesOfflineCache = RuntimeStudentGradesOfflineCache()
+        gradesOfflineCache: any StudentGradesOfflineCache = RuntimeStudentGradesOfflineCache(),
+        attendanceOfflineCache: any StudentAttendanceOfflineCache = RuntimeStudentAttendanceOfflineCache()
     ) {
         self.httpClient = httpClient
         self.authenticationRepository = authenticationRepository
         self.offlineGrantSource = offlineGrantSource
         self.gradesOfflineCache = gradesOfflineCache
+        self.attendanceOfflineCache = attendanceOfflineCache
     }
 
     func load(context: StudentDashboardContext) async throws -> StudentDashboard {
@@ -317,10 +320,25 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
 
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance {
         guard !context.schoolId.isEmpty else { throw StudentDashboardFailure.institutionAccessDenied }
+        let offlineFilters = attendanceOfflineFilters(context: context, filters: filters)
+        if await attendanceOfflineCache.isOfflineSession() {
+            guard let offlineFilters,
+                  let hint = context.offlineSelectionHint,
+                  let cached = await attendanceOfflineCache.read(filters: offlineFilters, matching: hint) else {
+                throw StudentDashboardFailure.networkUnavailable
+            }
+            return cached
+        }
         let token: String
         do {
             token = try await authenticationRepository.validAccessToken()
         } catch let error as AuthenticationError {
+            if isTemporaryAuthenticationFailure(error),
+               let offlineFilters,
+               let hint = context.offlineSelectionHint,
+               let cached = await attendanceOfflineCache.read(filters: offlineFilters, matching: hint) {
+                return cached
+            }
             throw map(error)
         }
         var queryItems = context.academicYearId.map { [URLQueryItem(name: "academicYearId", value: $0)] } ?? []
@@ -339,12 +357,80 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/attendance", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: ApiStudentAttendanceResponseDto.self
             )
-            return StudentDashboardMapper.map(response)
+            let mapped = StudentDashboardMapper.map(response)
+            if let hint = context.offlineSelectionHint, let offlineFilters {
+                await attendanceOfflineCache.onlineResponseSucceeded(matching: hint)
+                await persistAttendance(response, filters: offlineFilters, hint: hint)
+            }
+            return mapped
         } catch let error as HTTPClientError {
+            if case .http(let status, _) = error, status == 401 || status == 403 {
+                if let hint = context.offlineSelectionHint, let offlineFilters {
+                    await attendanceOfflineCache.handleAuthorizationFailure(
+                        statusCode: status,
+                        filters: offlineFilters,
+                        matching: hint
+                    )
+                }
+                throw map(error)
+            }
+            if isTemporaryRequestFailure(error), let offlineFilters,
+               let hint = context.offlineSelectionHint,
+               let cached = await attendanceOfflineCache.read(filters: offlineFilters, matching: hint) {
+                return cached
+            }
             throw map(error)
         } catch let error as AuthenticationError {
+            if isTemporaryAuthenticationFailure(error),
+               let offlineFilters,
+               let hint = context.offlineSelectionHint,
+               let cached = await attendanceOfflineCache.read(filters: offlineFilters, matching: hint) {
+                return cached
+            }
             throw map(error)
         }
+    }
+
+    private func attendanceOfflineFilters(
+        context: StudentDashboardContext,
+        filters: StudentAttendanceFilters
+    ) -> [String: String]? {
+        // Offline grants currently authorize only academic year and period. A
+        // snapshot is usable only when the request exactly matches that scope.
+        guard filters.from == nil, filters.to == nil, filters.subjectId == nil, filters.status == nil else { return nil }
+        var requestedFilters: [String: String] = [:]
+        if let academicPeriodId = filters.academicPeriodId, !academicPeriodId.isEmpty {
+            guard UUID(uuidString: academicPeriodId) != nil else { return nil }
+            requestedFilters["academicPeriodId"] = academicPeriodId.lowercased()
+        }
+        if let academicYearId = context.academicYearId {
+            guard UUID(uuidString: academicYearId) != nil else { return nil }
+            requestedFilters["academicYearId"] = academicYearId.lowercased()
+        }
+        return requestedFilters
+    }
+
+    private func persistAttendance(
+        _ response: ApiStudentAttendanceResponseDto,
+        filters: [String: String],
+        hint: PortalContext
+    ) async {
+        let requestedPeriodId = filters["academicPeriodId"]?.lowercased()
+        let academicPeriodId = requestedPeriodId
+            ?? (response.periods.count == 1 ? response.periods.first?.id.lowercased() : nil)
+        guard let academicPeriodId, UUID(uuidString: academicPeriodId) != nil,
+              let academicYearId = response.academicYear?.id ?? response.enrollment?.academicYear.id,
+              UUID(uuidString: academicYearId) != nil else { return }
+        let exactFilters = [
+            "academicYearId": academicYearId.lowercased(),
+            "academicPeriodId": academicPeriodId
+        ]
+        guard let receipt = await offlineGrantSource.receipt(
+            for: .attendance,
+            filters: exactFilters,
+            matching: hint
+        ) else { return }
+        await attendanceOfflineCache.save(response: response, filters: exactFilters, grant: receipt, matching: hint)
     }
 
     private func map(_ error: AuthenticationError) -> StudentDashboardFailure {
