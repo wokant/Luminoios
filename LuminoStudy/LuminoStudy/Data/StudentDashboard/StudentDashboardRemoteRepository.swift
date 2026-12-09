@@ -4,6 +4,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
     private let httpClient: any HTTPClient
     private let authenticationRepository: any AuthenticationRepository
     private let offlineGrantSource: any OfflineGrantReceiptSource
+    private let dashboardOfflineCache: any StudentDashboardOfflineCache
     private let gradesOfflineCache: any StudentGradesOfflineCache
     private let attendanceOfflineCache: any StudentAttendanceOfflineCache
 
@@ -11,12 +12,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         httpClient: any HTTPClient,
         authenticationRepository: any AuthenticationRepository,
         offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource(),
+        dashboardOfflineCache: any StudentDashboardOfflineCache = RuntimeStudentDashboardOfflineCache(),
         gradesOfflineCache: any StudentGradesOfflineCache = RuntimeStudentGradesOfflineCache(),
         attendanceOfflineCache: any StudentAttendanceOfflineCache = RuntimeStudentAttendanceOfflineCache()
     ) {
         self.httpClient = httpClient
         self.authenticationRepository = authenticationRepository
         self.offlineGrantSource = offlineGrantSource
+        self.dashboardOfflineCache = dashboardOfflineCache
         self.gradesOfflineCache = gradesOfflineCache
         self.attendanceOfflineCache = attendanceOfflineCache
     }
@@ -25,16 +28,28 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         guard !context.schoolId.isEmpty else {
             throw StudentDashboardFailure.institutionAccessDenied
         }
-        // Dashboard persistence is delivered separately. Do not turn a read-only
-        // authorized offline portal into a logout by attempting an online token read.
-        if await OfflinePersistenceRuntime.isOfflineSession {
-            throw StudentDashboardFailure.networkUnavailable
+        let filters = dashboardOfflineFilters(context: context)
+        // A read-only offline portal uses only the signed Dashboard scope; it must
+        // not attempt an online token read or treat denial as a network fallback.
+        if await dashboardOfflineCache.isOfflineSession() {
+            guard let filters,
+                  let hint = context.offlineSelectionHint,
+                  let cached = await dashboardOfflineCache.read(filters: filters, matching: hint) else {
+                throw StudentDashboardFailure.networkUnavailable
+            }
+            return cached
         }
 
         let token: String
         do {
             token = try await authenticationRepository.validAccessToken()
         } catch let error as AuthenticationError {
+            if isTemporaryAuthenticationFailure(error),
+               let filters,
+               let hint = context.offlineSelectionHint,
+               let cached = await dashboardOfflineCache.read(filters: filters, matching: hint) {
+                return cached
+            }
             throw map(error)
         }
 
@@ -55,12 +70,52 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 ),
                 as: ApiStudentDashboardResponseDto.self
             )
-            return StudentDashboardMapper.map(response)
+            var dashboard = StudentDashboardMapper.map(response)
+            if let hint = context.offlineSelectionHint, let filters {
+                await dashboardOfflineCache.onlineResponseSucceeded(matching: hint)
+                if let receipt = await offlineGrantSource.receipt(for: .dashboard, filters: filters, matching: hint),
+                   let downloadedAt = await dashboardOfflineCache.save(
+                    response: response,
+                    filters: filters,
+                    grant: receipt,
+                    matching: hint
+                   ) {
+                    dashboard = dashboard.withOfflineStorageMetadata(downloadedAt: downloadedAt)
+                }
+            }
+            return dashboard
         } catch let error as HTTPClientError {
+            if case .http(let status, _) = error, status == 401 || status == 403 {
+                if let hint = context.offlineSelectionHint, let filters {
+                    await dashboardOfflineCache.handleAuthorizationFailure(
+                        statusCode: status,
+                        filters: filters,
+                        matching: hint
+                    )
+                }
+                throw map(error)
+            }
+            if isTemporaryRequestFailure(error), let filters,
+               let hint = context.offlineSelectionHint,
+               let cached = await dashboardOfflineCache.read(filters: filters, matching: hint) {
+                return cached
+            }
             throw map(error)
         } catch let error as AuthenticationError {
+            if isTemporaryAuthenticationFailure(error),
+               let filters,
+               let hint = context.offlineSelectionHint,
+               let cached = await dashboardOfflineCache.read(filters: filters, matching: hint) {
+                return cached
+            }
             throw map(error)
         }
+    }
+
+    private func dashboardOfflineFilters(context: StudentDashboardContext) -> [String: String]? {
+        guard let academicYearId = context.academicYearId else { return [:] }
+        guard UUID(uuidString: academicYearId) != nil else { return nil }
+        return ["academicYearId": academicYearId.lowercased()]
     }
 
     func loadSubjectDetail(context: StudentDashboardContext, assignmentId: String) async throws -> StudentSubjectDetail {

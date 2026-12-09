@@ -42,19 +42,51 @@ struct StudentDashboardView: View {
         .accessibilityIdentifier("studentDashboardLoading")
     }
 
+    @ViewBuilder
     private func dashboardContent(_ dashboard: StudentDashboard) -> some View {
+        if dashboard.isPartialOfflineSnapshot {
+            offlineDashboardContent(dashboard)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    studentHeader(dashboard.student)
+                    if let updatedAt = dashboard.offlineSnapshotUpdatedAt {
+                        DashboardSnapshotStatusBanner(updatedAt: updatedAt, isFresh: dashboard.offlineSnapshotIsFresh, isOffline: false)
+                    }
+                    debugRefreshControl
+                    academicModuleLinks
+                    enrollmentSection(dashboard.enrollments)
+                    gradeSummarySection(dashboard.gradeSummaries)
+                    subjectsSection(dashboard.subjects)
+                    scheduleSection(dashboard.schedule)
+                    tasksSection(dashboard.tasks)
+                    eventsSection(dashboard.events)
+                    gradesSection(dashboard.grades)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+            }
+            .safeAreaPadding(.bottom, 20)
+            .refreshable { await refreshDashboard() }
+            .accessibilityIdentifier("studentDashboardContent")
+        }
+    }
+
+    private func offlineDashboardContent(_ dashboard: StudentDashboard) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                studentHeader(dashboard.student)
-                debugRefreshControl
-                academicModuleLinks
-                enrollmentSection(dashboard.enrollments)
-                gradeSummarySection(dashboard.gradeSummaries)
-                subjectsSection(dashboard.subjects)
-                scheduleSection(dashboard.schedule)
-                tasksSection(dashboard.tasks)
-                eventsSection(dashboard.events)
-                gradesSection(dashboard.grades)
+                DashboardSnapshotStatusBanner(
+                    updatedAt: dashboard.offlineSnapshotUpdatedAt,
+                    isFresh: dashboard.offlineSnapshotIsFresh,
+                    isOffline: true
+                )
+                if !dashboard.enrollments.isEmpty { enrollmentSection(dashboard.enrollments) }
+                if !dashboard.gradeSummaries.isEmpty { gradeSummarySection(dashboard.gradeSummaries) }
+                if !dashboard.tasks.isEmpty { offlineTasksSection(dashboard.tasks) }
+                if !dashboard.events.isEmpty { offlineEventsSection(dashboard.events) }
+                offlineUnavailableSections
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -64,6 +96,58 @@ struct StudentDashboardView: View {
         .safeAreaPadding(.bottom, 20)
         .refreshable { await refreshDashboard() }
         .accessibilityIdentifier("studentDashboardContent")
+    }
+
+    private func offlineTasksSection(_ tasks: [StudentDashboardTask]) -> some View {
+        sectionCard(title: "Tareas y evaluaciones", symbol: "checkmark.square", identifier: "studentDashboardTasks") {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(tasks.enumerated()), id: \.offset) { index, task in
+                    if index > 0 { Divider() }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(locale.identifier.lowercased().hasPrefix("en") ? "Academic task" : "Tarea académica")
+                            .font(.headline)
+                        if let dueAt = task.dueAt {
+                            Label(formattedDate(dueAt), systemImage: "calendar")
+                                .font(.subheadline)
+                        }
+                        Text(locale.identifier.lowercased().hasPrefix("en") ? "Status: \(task.studentStatus)" : "Estado: \(task.studentStatus)")
+                            .font(.caption)
+                            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        Text(task.academicPeriodName)
+                            .font(.caption)
+                            .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+                    }
+                }
+            }
+        }
+    }
+
+    private func offlineEventsSection(_ events: [StudentDashboardEvent]) -> some View {
+        sectionCard(title: "Eventos", symbol: "calendar", identifier: "studentDashboardEvents") {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(events.enumerated()), id: \.offset) { index, event in
+                    if index > 0 { Divider() }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(locale.identifier.lowercased().hasPrefix("en") ? "Academic event" : "Evento académico")
+                            .font(.headline)
+                        Text("\(formattedDate(event.startsAt)) – \(formattedDate(event.endsAt))")
+                            .font(.subheadline)
+                            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                    }
+                }
+            }
+        }
+    }
+
+    private var offlineUnavailableSections: some View {
+        sectionCard(title: "Información no disponible sin conexión", symbol: "icloud.slash", identifier: "studentDashboardOfflineUnavailable") {
+            Text(locale.identifier.lowercased().hasPrefix("en")
+                 ? "Subjects, schedule and detailed grades are not part of this Dashboard snapshot. Open their modules when available."
+                 : "Las asignaturas, el horario y el detalle de calificaciones no forman parte de este resumen. Consulta sus módulos cuando estén disponibles.")
+                .font(.subheadline)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func refreshDashboard() async {
@@ -910,6 +994,59 @@ private struct OfflineSnapshotStatusBanner: View {
             .background(LuminoColors.surface(for: colorScheme))
             .accessibilityIdentifier("offlineSnapshotStatus")
         }
+    }
+}
+
+private struct DashboardSnapshotStatusBanner: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
+
+    let updatedAt: Date?
+    let isFresh: Bool?
+    let isOffline: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                Text(statusText)
+                    .accessibilityIdentifier("dashboardOfflineSnapshotStatus")
+            } icon: {
+                Image(systemName: isOffline ? "icloud.slash" : "checkmark.icloud")
+            }
+            if let updatedAt {
+                HStack(spacing: 4) {
+                    Text(locale.identifier.lowercased().hasPrefix("en") ? "Last updated" : "Última actualización")
+                    Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
+                }
+            }
+#if DEBUG
+            if isOffline,
+               ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
+                Button(locale.identifier.lowercased().hasPrefix("en") ? "Resume test connection" : "Reanudar conexión de prueba") {
+                    Task { @MainActor in
+                        await OfflinePersistenceRuntime.connectivityRestored()
+                        NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
+                    }
+                }
+                .accessibilityIdentifier("dashboardOfflineTestReconnect")
+            }
+#endif
+        }
+        .font(.caption)
+        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(LuminoColors.surface(for: colorScheme))
+    }
+
+    private var statusText: String {
+        let isEnglish = locale.identifier.lowercased().hasPrefix("en")
+        if isOffline {
+            if isFresh == false { return isEnglish ? "Stored information · stale" : "Información almacenada · desactualizada" }
+            return isEnglish ? "Stored information · offline" : "Información almacenada · sin conexión"
+        }
+        return isEnglish ? "Saved for offline use" : "Guardado para consulta sin conexión"
     }
 }
 

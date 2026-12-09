@@ -145,7 +145,9 @@ final class StudentDashboardViewModel: ObservableObject {
             let dashboard = try await request.value
             try Task.checkCancellation()
             guard loadGeneration == generation else { return }
-            state = dashboard.enrollments.isEmpty ? .empty(dashboard) : .success(dashboard)
+            state = dashboard.isPartialOfflineSnapshot || !dashboard.enrollments.isEmpty
+                ? .success(dashboard)
+                : .empty(dashboard)
         } catch let failure as StudentDashboardFailure {
             guard loadGeneration == generation else { return }
             if failure == .unauthorized { expireSession(); return }

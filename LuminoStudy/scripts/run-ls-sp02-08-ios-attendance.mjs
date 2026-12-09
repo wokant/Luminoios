@@ -25,11 +25,17 @@ const retryScenario = process.argv.includes('--retry-503');
 const unauthorizedScenario = process.argv.includes('--unauthorized-cache-gate');
 const forbiddenScenario = process.argv.includes('--forbidden-cache-gate');
 const requestedOfflineRelaunchScenario = process.argv.includes('--offline-relaunch');
-const offlineRelaunchScenario = requestedOfflineRelaunchScenario || (!retryScenario && !unauthorizedScenario && !forbiddenScenario);
-if ([retryScenario, requestedOfflineRelaunchScenario, unauthorizedScenario, forbiddenScenario].filter(Boolean).length > 1) {
-  throw new Error('Attendance scenarios are mutually exclusive.');
+const dashboardScenario = process.argv.includes('--dashboard-offline-relaunch');
+const dashboardStaleScenario = process.argv.includes('--dashboard-stale-refresh');
+const offlineRelaunchScenario = dashboardScenario || requestedOfflineRelaunchScenario || (!retryScenario && !unauthorizedScenario && !forbiddenScenario && !dashboardStaleScenario);
+if ([retryScenario, requestedOfflineRelaunchScenario, dashboardScenario, dashboardStaleScenario, unauthorizedScenario, forbiddenScenario].filter(Boolean).length > 1) {
+  throw new Error('Focal offline scenarios are mutually exclusive.');
 }
-const selectorMethod = offlineRelaunchScenario
+const selectorMethod = dashboardScenario
+  ? 'testLiveStudentDashboardPartialSnapshotSurvivesOfflineRelaunchAndRefresh'
+  : dashboardStaleScenario
+  ? 'testLiveStudentDashboardStaleSnapshotAppearsAfterOfflineRefresh'
+  : offlineRelaunchScenario
   ? 'testLiveStudentAttendanceEncryptedSnapshotSurvivesOfflineRelaunch'
   : unauthorizedScenario
     ? 'testLiveStudentAttendance401BlocksCachedSnapshotAfterRefresh'
@@ -37,14 +43,18 @@ const selectorMethod = offlineRelaunchScenario
       ? 'testLiveStudentAttendance403BlocksCachedSnapshot'
       : 'testLiveStudentAttendanceRetryAfterServiceUnavailable';
 const selector = `LuminoStudyUITests/LuminoStudyUITests/${selectorMethod}`;
-const scenario = offlineRelaunchScenario ? 'attendance-encrypted-offline-relaunch'
+const scenario = dashboardScenario ? 'dashboard-partial-encrypted-offline-relaunch'
+  : dashboardStaleScenario ? 'dashboard-stale-freshness-after-offline-refresh'
+  : offlineRelaunchScenario ? 'attendance-encrypted-offline-relaunch'
   : unauthorizedScenario ? 'attendance-401-cache-gate'
     : forbiddenScenario ? 'attendance-403-cache-gate'
       : 'attendance-503-retry';
-const evidenceBase = '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-08';
+const evidenceBase = dashboardScenario || dashboardStaleScenario
+  ? '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-06'
+  : '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-08';
 const evidence = join(evidenceBase, runId);
 const derivedData = join(evidence, 'DerivedData');
-const xcresult = join(evidence, 'attendance-ui-tests.xcresult');
+const xcresult = join(evidence, dashboardScenario || dashboardStaleScenario ? 'dashboard-ui-tests.xcresult' : 'attendance-ui-tests.xcresult');
 const attachments = join(evidence, 'attachments');
 const backendReadyFile = join(evidence, 'backend-loopback-ready.json');
 const backendDiagnosticFile = join(evidence, 'backend-bootstrap-diagnostic.json');
@@ -194,7 +204,9 @@ function candidateState() {
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantVerifier.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceRuntime.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineDashboardCodec.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardMapper.swift',
+    'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardOfflineCache.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardRemoteRepository.swift',
     'LuminoStudy/LuminoStudy/ContentView.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentAttendanceOfflineCache.swift',
@@ -204,7 +216,9 @@ function candidateState() {
     'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentAcademicViews.swift',
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardViewModel.swift',
     'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
+    'LuminoStudy/LuminoStudyTests/OfflineDashboardCodecTests.swift',
     'LuminoStudy/LuminoStudyUITests/LuminoStudyUITests.swift',
     'LuminoStudy/scripts/run-ls-sp02-08-ios-attendance.mjs',
     'LuminoStudy/scripts/test-support/ls-sp01-09-attendance-fixture.mjs',
@@ -388,7 +402,7 @@ async function preflight() {
   const schemeContainsCredentialVariables = /<EnvironmentVariable\b[^>]*key="LUMINO_MOBILE_TEST_(?:BASE_URL|EMAIL|PASSWORD)"/.test(testActionSource);
   if (!schemeContainsUiTests || schemeContainsCredentialVariables) throw new Error('The shared TestAction target or credential-variable policy failed static verification.');
   const count = [...source.matchAll(new RegExp(`func\\s+${selectorMethod}\\s*\\(`, 'g'))].length;
-  if (count !== 1) throw new Error('Focal Attendance selector must appear exactly once.');
+  if (count !== 1) throw new Error('The selected focal offline UI selector must appear exactly once.');
   if (retryScenario && !readFileSync(fileURLToPath(import.meta.url), 'utf8').includes('attendance-503-retry')) throw new Error('The controlled Attendance 503 scenario is absent from the runner.');
   const nodeVersion = process.version;
   if (!/^v22\.(2[3-9]|[3-9]\d)\./.test(nodeVersion)) throw new Error(`Node 22.23.5+ required; found ${nodeVersion}.`);
@@ -428,7 +442,7 @@ async function preflight() {
     'package.json', 'package-lock.json',
   ];
   const state = {
-    runId, startedAt, task: 'LS-SP02-08 iOS Asistencia offline only', scenario, candidate: candidateState(),
+    runId, startedAt, task: dashboardScenario || dashboardStaleScenario ? 'LS-SP02-06 iOS Dashboard offline only' : 'LS-SP02-08 iOS Asistencia offline only', scenario, candidate: candidateState(),
     isolatedDependency: isolatedNodemailer.metadata,
     backend: {
       repositoryHead: command('git', ['rev-parse', 'HEAD'], { cwd: backendRepo }).stdout.trim(),
@@ -440,7 +454,7 @@ async function preflight() {
       migrationCount: migrationDirs.length, migrationHashes: migrationDirs.map((entry) => ({ name: entry.name, sha256: fileSha(join(migrations, entry.name, 'migration.sql')) })),
       postgresqlImage: image, postgresqlImageId: imageInfo.stdout.trim(), backendStatus: backendStatus.split('\n').filter(Boolean), noBackendBuildOrDependencyInstall: true,
     },
-    xcode: { project: 'LuminoStudy.xcodeproj', scheme: 'LuminoStudy', sharedSchemeSha256: fileSha(sharedScheme), testActionContainsUITests: schemeContainsUiTests, schemeCredentialVariablesAbsent: !schemeContainsCredentialVariables, credentialDelivery: 'temporary xctestrun copy at generated Products location', selector, selectorCount: count, deviceId, destinationListedByXcode, destinationSource: 'fixed Device Hub UUID verified in approved host context', derivedDataPath: relative(evidence, derivedData) },
+    xcode: { project: 'LuminoStudy.xcodeproj', scheme: 'LuminoStudy', sharedSchemeSha256: fileSha(sharedScheme), testActionContainsUITests: schemeContainsUiTests, schemeCredentialVariablesAbsent: !schemeContainsCredentialVariables, credentialDelivery: 'temporary xctestrun copy at generated Products location', selector, selectorCount: count, deviceId, destinationListedByXcode, destinationSource: 'fixed Device Hub UUID verified in approved host context', derivedDataPath: relative(evidence, derivedData), ...(dashboardStaleScenario ? { freshnessPresentationClockOffsetSeconds: 960, clockScope: 'DEBUG Dashboard snapshot freshness presentation only; grant verification, snapshot retention, authorization and writes use production system/runtime clocks' } : {}) },
     excludedPorts: [...excludedPorts], noHistoricalContainersInspected: true,
   };
   json('initial-context-manifest.json', state);
@@ -507,15 +521,16 @@ function evaluateOfflineWindow(observedEvents) {
   const outageEvents = offlineControl
     ? observedEvents.filter((item) => item.sequence > offlineControl.sequence && item.sequence < outageEnd)
     : [];
-  const offlineModuleRoutes = new Set(['GET /student-portal/attendance', 'GET /student-portal/subjects', 'GET /student-portal/schedule']);
+  const offlineModuleRoutes = new Set(['GET /student-portal/dashboard', 'GET /student-portal/attendance', 'GET /student-portal/subjects', 'GET /student-portal/schedule']);
   const moduleSuccessesDuringOutage = outageEvents.filter((item) => offlineModuleRoutes.has(item.normalizedRoute) && item.status >= 200 && item.status < 300);
   const backendSuccessesDuringOutage = outageEvents.filter((item) => item.source === 'synthetic-backend' && item.status >= 200 && item.status < 300);
   const offlineTransportDrops = outageEvents.filter((item) => item.transportUnavailable === true).length;
   const attendanceRequestDuringOutage = outageEvents.some((item) => item.normalizedRoute === 'GET /student-portal/attendance');
+  const dashboardRequestDuringOutage = outageEvents.some((item) => item.normalizedRoute === 'GET /student-portal/dashboard');
   const backendSuccessAfterRestoration = Boolean(onlineControl && observedEvents.some((item) => item.sequence > onlineControl.sequence
     && item.source === 'synthetic-backend' && item.status >= 200 && item.status < 300));
   return {
-    offlineControl, onlineControl, offlineTransportDrops, attendanceRequestDuringOutage,
+    offlineControl, onlineControl, offlineTransportDrops, attendanceRequestDuringOutage, dashboardRequestDuringOutage,
     moduleSuccessesDuringOutage, backendSuccessesDuringOutage, backendSuccessAfterRestoration,
     valid: Boolean(offlineControl && onlineControl && offlineTransportDrops > 0 && moduleSuccessesDuringOutage.length === 0 && backendSuccessesDuringOutage.length === 0),
   };
@@ -665,7 +680,9 @@ function verifyXcresult() {
   const passed = Number(summary.passedTests ?? summary.passedTestsCount ?? 0);
   const failed = Number(summary.failedTests ?? summary.failedTestsCount ?? 0);
   const skipped = Number(summary.skippedTests ?? summary.skippedTestsCount ?? 0);
-  if (summary.result !== 'Passed' || total !== 1 || passed !== 1 || failed !== 0 || skipped !== 0) throw new Error('xcresult did not prove one passing Attendance XCTest.');
+  if (summary.result !== 'Passed' || total !== 1 || passed !== 1 || failed !== 0 || skipped !== 0) {
+    throw new Error(`xcresult did not prove one passing ${dashboardScenario ? 'Dashboard' : 'Attendance'} XCTest.`);
+  }
   json('xcodebuild-result-summary.json', { runId, result: summary.result, totalTestCount: total, passedTests: passed, failedTests: failed, skippedTests: skipped, selector });
   return { total, passed, failed, skipped, result: summary.result };
 }
@@ -888,10 +905,14 @@ async function main() {
     const walk = (dir) => readdirSync(dir, { withFileTypes: true }).forEach((entry) => { const path = join(dir, entry.name); if (entry.isDirectory()) walk(path); else if (entry.isFile() && entry.name.endsWith('.png')) pngs.push(path); });
     walk(attachments);
     const attachmentManifest = join(attachments, 'manifest.json');
-    if (!existsSync(attachmentManifest)) throw new Error('Schedule screenshot manifest is missing.');
+    if (!existsSync(attachmentManifest)) throw new Error('Focal offline screenshot manifest is missing.');
     const attachmentsManifest = JSON.parse(readFileSync(attachmentManifest, 'utf8'));
     const attachmentRecords = Array.isArray(attachmentsManifest) ? attachmentsManifest.flatMap((entry) => entry.attachments ?? []) : [];
-    const expectedScreenshots = offlineRelaunchScenario
+    const expectedScreenshots = dashboardScenario
+      ? ['LS-SP02-06-ios-dashboard-online-stored', 'LS-SP02-06-ios-dashboard-offline-relaunch', 'LS-SP02-06-ios-dashboard-reconnected']
+      : dashboardStaleScenario
+      ? ['LS-SP02-06-ios-dashboard-online-stored-before-stale-read', 'LS-SP02-06-ios-dashboard-stale-offline-refresh']
+      : offlineRelaunchScenario
       ? ['LS-SP02-08-ios-attendance-online-selected-period', 'LS-SP02-08-ios-attendance-offline-relaunch']
       : retryScenario
         ? ['LS-SP02-08-ios-attendance-loading-period-selected', 'LS-SP02-08-ios-attendance-http-503', 'LS-SP02-08-ios-attendance-retry-loading-period-selected', 'LS-SP02-08-ios-attendance-recovered-after-retry']
@@ -900,10 +921,10 @@ async function main() {
           : ['LS-SP02-08-ios-attendance-403-cache-blocked'];
     const attachmentNames = attachmentRecords.map((entry) => String(entry.suggestedHumanReadableName ?? '').replace(/_\d+_[0-9A-F-]+\.png$/i, ''));
     if (pngs.length !== expectedScreenshots.length || expectedScreenshots.some((name) => !attachmentNames.includes(name))) {
-      throw new Error('Attendance visual evidence is missing or ambiguous.');
+      throw new Error(`${dashboardScenario ? 'Dashboard' : 'Attendance'} visual evidence is missing or ambiguous.`);
     }
     const screenshotEvidence = pngs.map((path) => ({ path: relative(evidence, path), sha256: fileSha(path) }));
-    json('screenshot-evidence.json', retryScenario || offlineRelaunchScenario || unauthorizedScenario || forbiddenScenario
+    json('screenshot-evidence.json', retryScenario || offlineRelaunchScenario || dashboardStaleScenario || unauthorizedScenario || forbiddenScenario
       ? { runId, screenshots: screenshotEvidence, attachmentManifestSha256: fileSha(attachmentManifest) }
       : { runId, ...screenshotEvidence[0], attachmentManifestSha256: fileSha(attachmentManifest) });
     json('xcresult-integrity.json', { runId, ...treeHash(xcresult) });
@@ -916,6 +937,7 @@ async function main() {
     const periodFilterMatchedFixture = Boolean(periodRequest && periodRequest.academicPeriodIdSha256 === sha(fixture.academicPeriodId));
     const offlineWindow = evaluateOfflineWindow(events);
     const { offlineControl, onlineControl, attendanceRequestDuringOutage: attendanceRequestAfterOfflineControl,
+      dashboardRequestDuringOutage: dashboardRequestAfterOfflineControl,
       offlineTransportDrops, backendSuccessAfterRestoration } = offlineWindow;
     const injectedAttendance503 = retryScenario && attendanceRequests[1]?.source === 'run-owned-proxy-control'
       && attendanceRequests[1]?.status === 503
@@ -946,14 +968,15 @@ async function main() {
     result = {
       runId, scenario, loginHttp200: login, dashboardHttp200: dashboard,
       attendanceRequestCount: attendanceRequests.length, attendanceHttpStatuses: attendanceStatuses, periodFilterPresent: Boolean(periodRequest), periodFilterMatchedFixture,
-      offlineTransportControlObserved: offlineRelaunchScenario ? Boolean(offlineControl) : null,
+      offlineTransportControlObserved: offlineRelaunchScenario || dashboardStaleScenario ? Boolean(offlineControl) : null,
       onlineTransportRestoredObserved: offlineRelaunchScenario ? Boolean(onlineControl) : null,
-      syntheticTransportUnavailableObserved: offlineRelaunchScenario ? offlineTransportDrops > 0 : null,
+      syntheticTransportUnavailableObserved: offlineRelaunchScenario || dashboardStaleScenario ? offlineTransportDrops > 0 : null,
       offlineTransportDrops,
       moduleSuccessesDuringOfflineWindow: offlineWindow.moduleSuccessesDuringOutage,
       backendSuccessesDuringOfflineWindow: offlineWindow.backendSuccessesDuringOutage,
       backendSuccessAfterRestoration,
       attendanceRequestAfterOfflineControl,
+      dashboardRequestAfterOfflineControl: dashboardScenario || dashboardStaleScenario ? dashboardRequestAfterOfflineControl : null,
       injectedAttendance503, retryHttpSequence: retryScenario ? retryHttpSequence : null, attendanceSequences: attendanceRequests.map((item) => item.sequence),
       unauthorizedRetrySequence: unauthorizedScenario ? unauthorizedRetrySequence : null,
       forbiddenAttendanceResponseCount: forbiddenScenario ? injectedAttendanceForbiddenCount : null,
@@ -963,7 +986,23 @@ async function main() {
       xctestTotal: testSummary.total, xctestPassed: testSummary.passed, xctestFailed: testSummary.failed, xcodeExitCode: xcodeExit,
     };
     json('focal-assertions.json', result);
-    const validAttendanceEvents = offlineRelaunchScenario
+    const validDashboardEvents = dashboardScenario
+      && events.some((item) => item.normalizedRoute === 'GET /student-portal/dashboard' && item.status === 200
+        && item.sequence < (offlineControl?.sequence ?? Number.POSITIVE_INFINITY) && item.source === 'synthetic-backend')
+      && offlineWindow.valid && !dashboardRequestAfterOfflineControl && backendSuccessAfterRestoration;
+    const staleDashboardRefresh = dashboardStaleScenario
+      ? events.find((item) => item.normalizedRoute === 'GET /student-portal/dashboard'
+          && item.sequence > (offlineControl?.sequence ?? Number.POSITIVE_INFINITY))
+      : null;
+    const validDashboardStaleEvents = dashboardStaleScenario
+      && Boolean(offlineControl)
+      && events.some((item) => item.normalizedRoute === 'GET /student-portal/dashboard' && item.status === 200
+        && item.sequence < offlineControl.sequence && item.source === 'synthetic-backend')
+      && staleDashboardRefresh?.transportUnavailable === true
+      && offlineWindow.offlineTransportDrops > 0
+      && offlineWindow.moduleSuccessesDuringOutage.length === 0
+      && offlineWindow.backendSuccessesDuringOutage.length === 0;
+    const validAttendanceEvents = offlineRelaunchScenario && !dashboardScenario
       ? attendanceRequests.some((item) => item.sequence < (offlineControl?.sequence ?? Number.POSITIVE_INFINITY)
           && item.status === 200 && item.academicPeriodIdSha256 === sha(fixture.academicPeriodId))
         && offlineWindow.valid
@@ -975,7 +1014,9 @@ async function main() {
             ? attendanceStatuses.length === 2 && attendanceStatuses[0] === 200 && attendanceStatuses[1] === 403
               && attendanceRequests[1]?.source === 'run-owned-proxy-control' && injectedAttendanceForbiddenCount === 1
             : false;
-    if (!login || !dashboard || !validAttendanceEvents) throw new Error('Observed live events do not match the selected Attendance scenario.');
+    if (!login || !dashboard || !(dashboardScenario ? validDashboardEvents : dashboardStaleScenario ? validDashboardStaleEvents : validAttendanceEvents)) {
+      throw new Error('Observed live events do not match the selected focal offline scenario.');
+    }
     stage = 'RESULTS_PERSISTED';
     json('terminal-state.json', { runId, state: 'COMPLETED', stage, xcodeExitCode: xcodeExit, assertions: result });
     terminalStatePersisted = true;
@@ -1025,7 +1066,7 @@ async function main() {
     if (existsSync(evidence)) {
       json('cleanup.json', cleanup);
       const manifest = {
-      runId, task: 'LS-SP02-08 iOS Asistencia offline only', scenario, startedAt, finishedAt: new Date().toISOString(),
+      runId, task: dashboardScenario || dashboardStaleScenario ? 'LS-SP02-06 iOS Dashboard offline only' : 'LS-SP02-08 iOS Asistencia offline only', scenario, startedAt, finishedAt: new Date().toISOString(),
         state: preflightOnly ? 'PREFLIGHT_ONLY' : diagnoseBackendOnly && !error ? 'DIAGNOSTIC_READY' : error ? (testStarted ? 'TEST_FAILED_OR_INCOMPLETE' : 'BLOCKED_BEFORE_TEST') : 'COMPLETED',
         error, stage, backendProcess: backendProcessResult, backendSpawnErrorCode, isolatedDependency: isolatedDependency?.metadata ?? null, candidate: (() => { try { return candidateState(); } catch { return { status: 'UNAVAILABLE_AFTER_RUNNER_ERROR' }; } })(), deviceId, selector, testStarted, xcodeExitCode: xcodeExit, executableSha256,
         httpEventsSha256: existsSync(join(evidence, 'http-events.json')) ? fileSha(join(evidence, 'http-events.json')) : null,
@@ -1034,19 +1075,19 @@ async function main() {
       };
       json('run-manifest.json', manifest);
       protectTree(evidence);
-      if (preflightOnly && !error) process.stdout.write(`LS-SP02-08 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
-      if (diagnoseBackendOnly && !error) process.stdout.write(`LS-SP02-08 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
+      if (preflightOnly && !error) process.stdout.write(`${dashboardScenario ? 'LS-SP02-06' : 'LS-SP02-08'} iOS preflight complete; runId=${runId}; no services or tests started.\n`);
+      if (diagnoseBackendOnly && !error) process.stdout.write(`${dashboardScenario ? 'LS-SP02-06' : 'LS-SP02-08'} iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
     }
   }
   if (error) {
-    process.stderr.write(`LS-SP02-08 iOS blocked/failed; runId=${runId}; ${error}\n`);
+    process.stderr.write(`${dashboardScenario ? 'LS-SP02-06' : 'LS-SP02-08'} iOS blocked/failed; runId=${runId}; ${error}\n`);
     process.exitCode = 1;
   } else if (preflightOnly) {
-    process.stdout.write(`LS-SP02-08 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
+    process.stdout.write(`${dashboardScenario ? 'LS-SP02-06' : 'LS-SP02-08'} iOS preflight complete; runId=${runId}; no services or tests started.\n`);
   } else if (diagnoseBackendOnly) {
-    process.stdout.write(`LS-SP02-08 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
+    process.stdout.write(`${dashboardScenario ? 'LS-SP02-06' : 'LS-SP02-08'} iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
   } else {
-    process.stdout.write(`LS-SP02-08 iOS Attendance focal complete; runId=${runId}; test result and cleanup verified.\n`);
+    process.stdout.write(`${dashboardScenario ? 'LS-SP02-06 iOS Dashboard' : 'LS-SP02-08 iOS Attendance'} focal complete; runId=${runId}; test result and cleanup verified.\n`);
   }
 }
 

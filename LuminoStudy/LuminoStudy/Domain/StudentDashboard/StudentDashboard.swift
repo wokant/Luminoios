@@ -9,6 +9,50 @@ nonisolated struct StudentDashboard: Equatable, Sendable {
     let events: [StudentDashboardEvent]
     let grades: [StudentDashboardGrade]
     let gradeSummaries: [StudentDashboardGradeSummary]
+    let isPartialOfflineSnapshot: Bool
+    let offlineSnapshotUpdatedAt: Date?
+    let offlineSnapshotIsFresh: Bool?
+
+    init(
+        student: StudentDashboardProfile,
+        enrollments: [StudentDashboardEnrollment],
+        subjects: [StudentDashboardSubject],
+        schedule: [StudentDashboardScheduleEntry],
+        tasks: [StudentDashboardTask],
+        events: [StudentDashboardEvent],
+        grades: [StudentDashboardGrade],
+        gradeSummaries: [StudentDashboardGradeSummary],
+        isPartialOfflineSnapshot: Bool = false,
+        offlineSnapshotUpdatedAt: Date? = nil,
+        offlineSnapshotIsFresh: Bool? = nil
+    ) {
+        self.student = student
+        self.enrollments = enrollments
+        self.subjects = subjects
+        self.schedule = schedule
+        self.tasks = tasks
+        self.events = events
+        self.grades = grades
+        self.gradeSummaries = gradeSummaries
+        self.isPartialOfflineSnapshot = isPartialOfflineSnapshot
+        self.offlineSnapshotUpdatedAt = offlineSnapshotUpdatedAt
+        self.offlineSnapshotIsFresh = offlineSnapshotIsFresh
+    }
+
+    func withOfflineStorageMetadata(downloadedAt: Date) -> StudentDashboard {
+        StudentDashboard(
+            student: student,
+            enrollments: enrollments,
+            subjects: subjects,
+            schedule: schedule,
+            tasks: tasks,
+            events: events,
+            grades: grades,
+            gradeSummaries: gradeSummaries,
+            offlineSnapshotUpdatedAt: downloadedAt,
+            offlineSnapshotIsFresh: true
+        )
+    }
 }
 
 nonisolated struct StudentDashboardProfile: Equatable, Sendable {
