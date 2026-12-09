@@ -13,6 +13,8 @@ struct PortalShellView: View {
     @ObservedObject var studentDashboardViewModel: StudentDashboardViewModel
     @State private var selectedTab: String = ""
     @State private var showsLogoutAllConfirmation = false
+    @State private var isGradesDestinationActive = false
+    @State private var selectedGradesPeriodID = ""
 
     private var context: PortalContext? { router.activeContext }
     private var institution: AuthorizedInstitutionContext? { router.selectedInstitution }
@@ -28,6 +30,8 @@ struct PortalShellView: View {
                             contextGeneration: router.contextGeneration,
                             router: router,
                             studentDashboardViewModel: studentDashboardViewModel,
+                            isGradesDestinationActive: $isGradesDestinationActive,
+                            selectedGradesPeriodID: $selectedGradesPeriodID,
                             onRequestLogoutAll: { showsLogoutAllConfirmation = true }
                         )
                         .tabItem { Label(LocalizedStringKey(tab.title), systemImage: tab.symbol) }
@@ -55,6 +59,8 @@ struct PortalShellView: View {
             selectedTab = router.isOfflinePortal
                 ? "Asignaturas"
                 : (context.flatMap { tabs(for: $0.role).first?.title } ?? "")
+            isGradesDestinationActive = false
+            selectedGradesPeriodID = ""
             studentDashboardViewModel.clear()
         }
         .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineConnectivityRestored)) { _ in
@@ -72,6 +78,11 @@ struct PortalShellView: View {
                     await studentDashboardViewModel.loadSubjects(context: dashboardContext)
                 case "Horario":
                     await studentDashboardViewModel.loadSchedule(context: dashboardContext)
+                case "Más" where isGradesDestinationActive:
+                    await studentDashboardViewModel.loadGrades(
+                        context: dashboardContext,
+                        academicPeriodId: selectedGradesPeriodID.isEmpty ? nil : selectedGradesPeriodID
+                    )
                 default:
                     break
                 }
@@ -187,6 +198,8 @@ private struct PortalTabNavigationStack: View {
     let contextGeneration: UUID
     @ObservedObject private var router: AppRouter
     @ObservedObject private var studentDashboardViewModel: StudentDashboardViewModel
+    @Binding var isGradesDestinationActive: Bool
+    @Binding var selectedGradesPeriodID: String
     let onRequestLogoutAll: () -> Void
     @State private var path: [PortalDestination] = []
 
@@ -196,12 +209,16 @@ private struct PortalTabNavigationStack: View {
         contextGeneration: UUID,
         router: AppRouter,
         studentDashboardViewModel: StudentDashboardViewModel,
+        isGradesDestinationActive: Binding<Bool>,
+        selectedGradesPeriodID: Binding<String>,
         onRequestLogoutAll: @escaping () -> Void
     ) {
         self.tab = tab
         self.role = role
         self.contextGeneration = contextGeneration
         self.onRequestLogoutAll = onRequestLogoutAll
+        _isGradesDestinationActive = isGradesDestinationActive
+        _selectedGradesPeriodID = selectedGradesPeriodID
         _router = ObservedObject(wrappedValue: router)
         _studentDashboardViewModel = ObservedObject(wrappedValue: studentDashboardViewModel)
     }
@@ -235,10 +252,24 @@ private struct PortalTabNavigationStack: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar { contextToolbar }
             .navigationDestination(for: PortalDestination.self) { destination in
-                PortalModulePlaceholderView(title: destination.rawValue, role: role)
-                    .navigationTitle(Text(LocalizedStringKey(destination.rawValue)))
-                    .navigationBarTitleDisplayMode(.inline)
+                if destination == .grades, role == .student, let context = router.activeContext {
+                    StudentGradesView(
+                        viewModel: studentDashboardViewModel,
+                        context: StudentDashboardContext(
+                            schoolId: context.schoolID,
+                            offlineSelectionHint: context
+                        ),
+                        onPeriodSelectionChange: { selectedGradesPeriodID = $0 }
+                    )
+                    .onAppear { isGradesDestinationActive = true }
+                    .onDisappear { isGradesDestinationActive = false }
                     .toolbar { contextToolbar }
+                } else {
+                    PortalModulePlaceholderView(title: destination.rawValue, role: role)
+                        .navigationTitle(Text(LocalizedStringKey(destination.rawValue)))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { contextToolbar }
+                }
             }
         }
         .id(contextGeneration)

@@ -21,10 +21,28 @@ const xcodeProject = join(iosRoot, 'LuminoStudy.xcodeproj');
 const sharedScheme = join(xcodeProject, 'xcshareddata/xcschemes/LuminoStudy.xcscheme');
 const deviceId = '968274C2-91EC-461B-94BD-5837A9F77CE1';
 const retryScenario = process.argv.includes('--retry-503');
-const selector = retryScenario
-  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveStudentGradesRetryAfterServiceUnavailable'
-  : 'LuminoStudyUITests/LuminoStudyUITests/testLiveStudentGradesPeriodSelectionFiltersAndCapturesEvidence';
-const evidenceBase = '/Users/leomendez/Documents/Wokant/MD/LuminoStudy/QA-Evidence/Sprint01/iOS/LS-SP01-08';
+const unauthorizedScenario = process.argv.includes('--unauthorized-cache-gate');
+const staleSnapshotScenario = process.argv.includes('--stale-snapshot');
+const requestedOfflineRelaunchScenario = process.argv.includes('--offline-relaunch');
+const offlineRelaunchScenario = requestedOfflineRelaunchScenario || staleSnapshotScenario;
+if ([retryScenario, requestedOfflineRelaunchScenario, unauthorizedScenario, staleSnapshotScenario].filter(Boolean).length > 1) {
+  throw new Error('Grades scenarios are mutually exclusive.');
+}
+const selectorMethod = staleSnapshotScenario
+  ? 'testLiveStudentGradesStaleSnapshotIsVisibleAfterOfflineRelaunch'
+  : offlineRelaunchScenario
+    ? 'testLiveStudentGradesEncryptedSnapshotSurvivesOfflineRelaunch'
+    : unauthorizedScenario
+      ? 'testLiveStudentGrades401BlocksCachedSnapshotDuringRefresh'
+      : retryScenario
+        ? 'testLiveStudentGradesRetryAfterServiceUnavailable'
+        : 'testLiveStudentGradesPeriodSelectionFiltersAndCapturesEvidence';
+const selector = `LuminoStudyUITests/LuminoStudyUITests/${selectorMethod}`;
+const scenario = staleSnapshotScenario ? 'grades-stale-offline-relaunch'
+  : offlineRelaunchScenario ? 'grades-encrypted-offline-relaunch'
+    : unauthorizedScenario ? 'grades-401-cache-gate'
+      : retryScenario ? 'grades-503-retry' : 'grades-period-filter';
+const evidenceBase = '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-07';
 const evidence = join(evidenceBase, runId);
 const derivedData = join(evidence, 'DerivedData');
 const xcresult = join(evidence, 'grades-ui-tests.xcresult');
@@ -62,6 +80,8 @@ let terminalStatePersisted = false;
 let isolatedDependency = null;
 let xctestrunTempFile = null;
 let injectedGradesFailure = false;
+let injectedGradesUnauthorizedCount = 0;
+let proxyOnline = true;
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const fileSha = (path) => sha(readFileSync(path));
@@ -168,6 +188,20 @@ function git(args) { return command('git', args, { cwd: candidateRoot }).stdout.
 function candidateState() {
   const status = command('git', ['status', '--porcelain=v1', '--untracked-files=all'], { cwd: candidateRoot }).stdout.replace(/\r?\n$/, '');
   const allowed = new Set([
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGradesCodec.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantVerifier.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceRuntime.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardMapper.swift',
+    'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardRemoteRepository.swift',
+    'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentGradesOfflineCache.swift',
+    'LuminoStudy/LuminoStudy/Domain/OfflinePersistence/OfflinePersistenceTypes.swift',
+    'LuminoStudy/LuminoStudy/Domain/OfflinePersistence/OfflineGrantScopeSelection.swift',
+    'LuminoStudy/LuminoStudy/Domain/StudentDashboard/StudentDashboard.swift',
+    'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentAcademicViews.swift',
+    'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
     'LuminoStudy/LuminoStudyUITests/LuminoStudyUITests.swift',
     'LuminoStudy/scripts/run-ls-sp01-08-ios-grades.mjs',
     'LuminoStudy/scripts/test-support/ls-sp01-08-grades-fixture.mjs',
@@ -347,9 +381,6 @@ async function preflight() {
     && testActionSource.includes('BlueprintName="LuminoStudyUITests"');
   const schemeContainsCredentialVariables = /<EnvironmentVariable\b[^>]*key="LUMINO_MOBILE_TEST_(?:BASE_URL|EMAIL|PASSWORD)"/.test(testActionSource);
   if (!schemeContainsUiTests || schemeContainsCredentialVariables) throw new Error('The shared TestAction target or credential-variable policy failed static verification.');
-  const selectorMethod = retryScenario
-    ? 'testLiveStudentGradesRetryAfterServiceUnavailable'
-    : 'testLiveStudentGradesPeriodSelectionFiltersAndCapturesEvidence';
   const count = [...source.matchAll(new RegExp(`func\\s+${selectorMethod}\\s*\\(`, 'g'))].length;
   if (count !== 1) throw new Error('Focal Grades selector must appear exactly once.');
   if (retryScenario && !readFileSync(fileURLToPath(import.meta.url), 'utf8').includes('grades-503-retry')) throw new Error('The controlled Grades 503 scenario is absent from the runner.');
@@ -391,7 +422,7 @@ async function preflight() {
     'package.json', 'package-lock.json',
   ];
   const state = {
-    runId, startedAt, task: 'LS-SP01-08 iOS Calificaciones only', scenario: retryScenario ? 'grades-503-retry' : 'grades-period-filter', candidate: candidateState(),
+    runId, startedAt, task: 'LS-SP02-07 iOS Calificaciones offline only', scenario, candidate: candidateState(),
     isolatedDependency: isolatedNodemailer.metadata,
     backend: {
       repositoryHead: command('git', ['rev-parse', 'HEAD'], { cwd: backendRepo }).stdout.trim(),
@@ -407,7 +438,7 @@ async function preflight() {
     excludedPorts: [...excludedPorts], noHistoricalContainersInspected: true,
   };
   json('initial-context-manifest.json', state);
-  json('preflight.json', { runId, result: 'PASS', scenario: retryScenario ? 'grades-503-retry' : 'grades-period-filter', nodeVersion, selectorCount: count, deviceHubUuid: deviceId, destinationListedByXcode, schemeDiscovered: true, backendSourceClean: true, generatedSchemaMatches: true, postgresqlImageAvailable: true, isolatedDependency: isolatedNodemailer.metadata, backendTranspileOnly: backendTsNodeTranspileOnly, emitDecoratorMetadata, noDownloads: true });
+  json('preflight.json', { runId, result: 'PASS', scenario, selectorCount: count, deviceHubUuid: deviceId, destinationListedByXcode, schemeDiscovered: true, backendSourceClean: true, generatedSchemaMatches: true, postgresqlImageAvailable: true, isolatedDependency: isolatedNodemailer.metadata, backendTranspileOnly: backendTsNodeTranspileOnly, emitDecoratorMetadata, noDownloads: true });
   isolatedDependency = isolatedNodemailer;
   return state;
 }
@@ -455,7 +486,7 @@ async function waitForBackend() {
   }
   throw new Error('Backend source did not answer its loopback readiness request.');
 }
-const auditedRoutes = new Set(['POST /auth/mobile/login', 'GET /auth/me', 'GET /student-portal/dashboard', 'GET /student-portal/grades']);
+const auditedRoutes = new Set(['POST /auth/mobile/login', 'POST /auth/refresh', 'GET /auth/me', 'GET /student-portal/dashboard', 'GET /student-portal/grades']);
 function route(method, url) {
   const path = new URL(url, 'http://127.0.0.1').pathname.replace(/^\/api\/v1/, '');
   const candidate = `${method} ${path}`;
@@ -473,7 +504,30 @@ function startProxy() {
     const started = process.hrtime.bigint();
     const normalizedRoute = route(input.method ?? 'UNKNOWN', input.url ?? '/');
     const query = queryEvidence(input);
-    if (retryScenario && normalizedRoute === 'GET /student-portal/grades' && !injectedGradesFailure) {
+    const controlPath = new URL(input.url ?? '/', 'http://127.0.0.1').pathname;
+    if (controlPath === '/__test-controls__/online' || controlPath === '/__test-controls__/offline') {
+      input.resume();
+      if (input.method !== 'POST') {
+        output.writeHead(405, { 'cache-control': 'no-store' });
+        output.end();
+        return;
+      }
+      proxyOnline = controlPath.endsWith('/online');
+      output.writeHead(204, { 'cache-control': 'no-store' });
+      output.end();
+      events.push({ sequence: events.length + 1, method: input.method, normalizedRoute: proxyOnline ? 'proxy-control-online' : 'proxy-control-offline', status: 204, source: 'run-owned-proxy-control', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000 });
+      persistEvents();
+      return;
+    }
+    if (!proxyOnline) {
+      input.resume();
+      output.destroy();
+      events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: null, source: 'run-owned-proxy-control', transportUnavailable: true, elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000, ...query });
+      persistEvents();
+      return;
+    }
+    if (retryScenario && normalizedRoute === 'GET /student-portal/grades'
+      && query.academicPeriodFilterPresent && !injectedGradesFailure) {
       injectedGradesFailure = true;
       input.resume();
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 8_000));
@@ -483,13 +537,29 @@ function startProxy() {
       persistEvents();
       return;
     }
+    if (unauthorizedScenario && normalizedRoute === 'GET /student-portal/grades' && query.academicPeriodFilterPresent) {
+      injectedGradesUnauthorizedCount += 1;
+      input.resume();
+      output.writeHead(401, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      output.end(JSON.stringify({ statusCode: 401, message: 'Synthetic authorization revalidation required' }));
+      events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: 401, source: 'run-owned-proxy-control', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000, ...query });
+      persistEvents();
+      return;
+    }
     const upstream = request({ hostname: '127.0.0.1', port: apiPort, method: input.method, path: input.url, headers: input.headers }, (response) => {
-      output.writeHead(response.statusCode ?? 502, response.headers);
-      response.pipe(output);
-      response.once('end', () => {
-        events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: response.statusCode ?? 502, source: 'synthetic-backend', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000, ...query });
-        persistEvents();
-      });
+      const deliver = () => {
+        output.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(output);
+        response.once('end', () => {
+          events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: response.statusCode ?? 502, source: 'synthetic-backend', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000, ...query });
+          persistEvents();
+        });
+      };
+      if (unauthorizedScenario && normalizedRoute === 'POST /auth/refresh') setTimeout(deliver, 8_000);
+      else if (retryScenario && normalizedRoute === 'GET /student-portal/grades' && query.academicPeriodFilterPresent && injectedGradesFailure) {
+        setTimeout(deliver, 3_000);
+      }
+      else deliver();
     });
     upstream.once('error', () => {
       if (!output.headersSent) output.writeHead(502);
@@ -550,14 +620,16 @@ function createSecretXctestrunCopy(source, productsDirectory, environment) {
     'if not isinstance(target, dict): raise SystemExit("Expected UI test target is absent")',
     'variables = target.get("EnvironmentVariables")',
     'if not isinstance(variables, dict): raise SystemExit("Test target environment dictionary is absent")',
-    'keys = ("LUMINO_MOBILE_TEST_BASE_URL", "LUMINO_MOBILE_TEST_EMAIL", "LUMINO_MOBILE_TEST_PASSWORD")',
+    'keys = ("LUMINO_MOBILE_TEST_BASE_URL", "LUMINO_MOBILE_TEST_EMAIL", "LUMINO_MOBILE_TEST_PASSWORD", "LUMINO_UI_TEST_RUN_ID")',
     'if any(not os.environ.get(key) for key in keys): raise SystemExit("Required synthetic test settings are absent")',
     'variables.update({key: os.environ[key] for key in keys})',
+    'if os.environ.get("LUMINO_UI_TEST_STALE_GRADES") == "1": variables["LUMINO_UI_TEST_STALE_GRADES"] = "1"',
     'descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)',
     'with os.fdopen(descriptor, "wb") as stream: plistlib.dump(payload, stream, fmt=plistlib.FMT_BINARY, sort_keys=False)',
     'with open(destination, "rb") as stream: written = plistlib.load(stream)',
     'written_variables = written["LuminoStudyUITests"].get("EnvironmentVariables", {})',
     'if any(written_variables.get(key) != os.environ[key] for key in keys): raise SystemExit("Synthetic test settings did not persist in xctestrun")',
+    'if os.environ.get("LUMINO_UI_TEST_STALE_GRADES") == "1" and written_variables.get("LUMINO_UI_TEST_STALE_GRADES") != "1": raise SystemExit("Stale Grades scenario did not persist in xctestrun")',
   ].join('\n');
   command('python3', ['-c', patchScript, source, xctestrunTempFile], { cwd: iosRoot, env: safeEnv(environment), timeout: 30_000 });
   chmodSync(xctestrunTempFile, 0o600);
@@ -577,7 +649,7 @@ function createSecretXctestrunCopy(source, productsDirectory, environment) {
     copyName: basename(xctestrunTempFile),
     copyAdjacentToSource: true,
     productsDirectoryRelative: relative(derivedData, productsDirectory),
-    injectedVariableNames: ['LUMINO_MOBILE_TEST_BASE_URL', 'LUMINO_MOBILE_TEST_EMAIL', 'LUMINO_MOBILE_TEST_PASSWORD'],
+    injectedVariableNames: ['LUMINO_MOBILE_TEST_BASE_URL', 'LUMINO_MOBILE_TEST_EMAIL', 'LUMINO_MOBILE_TEST_PASSWORD', 'LUMINO_UI_TEST_RUN_ID', ...(environment.LUMINO_UI_TEST_STALE_GRADES === '1' ? ['LUMINO_UI_TEST_STALE_GRADES'] : [])],
     fileMode: '0600', syntheticValuesInManifest: false, removedByExactPathInFinally: true,
   };
 }
@@ -640,7 +712,7 @@ async function main() {
       runId, account: 'unique synthetic credentials held in memory only', school: fixture.schoolLabel,
       academicPeriodLabel: fixture.academicPeriodLabel, academicPeriodIdSha256: sha(fixture.academicPeriodId),
       assessment: fixture.assessmentLabel, score: fixture.scoreLabel, pedagogicalComment: fixture.commentLabel,
-      scenario: retryScenario ? 'grades-503-retry' : 'grades-period-filter',
+      scenario,
     });
 
     stage = 'BACKEND_STARTUP';
@@ -698,6 +770,8 @@ async function main() {
       LUMINO_MOBILE_TEST_BASE_URL: `http://127.0.0.1:${proxyPort}/api/v1`,
       LUMINO_MOBILE_TEST_EMAIL: fixture.email,
       LUMINO_MOBILE_TEST_PASSWORD: fixture.password,
+      LUMINO_UI_TEST_RUN_ID: runId,
+      ...(staleSnapshotScenario ? { LUMINO_UI_TEST_STALE_GRADES: '1' } : {}),
     };
     const xctestrunProof = createSecretXctestrunCopy(sourceXctestrun, productsPath, testEnvironment);
     json('xctestrun-injection.json', { runId, ...xctestrunProof });
@@ -729,15 +803,21 @@ async function main() {
     if (!existsSync(attachmentManifest)) throw new Error('Schedule screenshot manifest is missing.');
     const attachmentsManifest = JSON.parse(readFileSync(attachmentManifest, 'utf8'));
     const attachmentRecords = Array.isArray(attachmentsManifest) ? attachmentsManifest.flatMap((entry) => entry.attachments ?? []) : [];
-    const expectedScreenshots = retryScenario
-      ? ['LS-SP01-UI-ios-grades-http-503', 'LS-SP01-UI-ios-grades-recovered-after-retry']
-      : ['LS-SP01-UI-ios-grades-period-filtered'];
+    const expectedScreenshots = staleSnapshotScenario
+      ? ['LS-SP02-07-ios-grades-online-before-relaunch', 'LS-SP02-07-ios-grades-offline-stale-after-process-relaunch']
+      : offlineRelaunchScenario
+        ? ['LS-SP02-07-ios-grades-online-before-relaunch', 'LS-SP02-07-ios-grades-offline-after-process-relaunch']
+      : retryScenario
+        ? ['LS-SP02-07-ios-grades-loading-period-selected', 'LS-SP01-UI-ios-grades-http-503', 'LS-SP02-07-ios-grades-retry-loading-period-selected', 'LS-SP01-UI-ios-grades-recovered-after-retry']
+        : unauthorizedScenario
+          ? ['LS-SP02-07-ios-grades-401-refresh-pending', 'LS-SP02-07-ios-grades-401-cache-blocked']
+          : ['LS-SP01-UI-ios-grades-period-filtered'];
     const attachmentNames = attachmentRecords.map((entry) => String(entry.suggestedHumanReadableName ?? '').replace(/_\d+_[0-9A-F-]+\.png$/i, ''));
     if (pngs.length !== expectedScreenshots.length || expectedScreenshots.some((name) => !attachmentNames.includes(name))) {
       throw new Error('Grades visual evidence is missing or ambiguous.');
     }
     const screenshotEvidence = pngs.map((path) => ({ path: relative(evidence, path), sha256: fileSha(path) }));
-    json('screenshot-evidence.json', retryScenario
+    json('screenshot-evidence.json', retryScenario || offlineRelaunchScenario || staleSnapshotScenario || unauthorizedScenario
       ? { runId, screenshots: screenshotEvidence, attachmentManifestSha256: fileSha(attachmentManifest) }
       : { runId, ...screenshotEvidence[0], attachmentManifestSha256: fileSha(attachmentManifest) });
     json('xcresult-integrity.json', { runId, ...treeHash(xcresult) });
@@ -748,19 +828,54 @@ async function main() {
     const gradeStatuses = gradeRequests.map((item) => item.status);
     const periodRequest = gradeRequests.find((item) => item.academicPeriodFilterPresent);
     const periodFilterMatchedFixture = Boolean(periodRequest && periodRequest.academicPeriodIdSha256 === sha(fixture.academicPeriodId));
-    const injectedGrades503 = retryScenario && gradeRequests[0]?.source === 'run-owned-proxy-control';
-    const retryHttpSequence = retryScenario && gradeStatuses.length === 2 && gradeStatuses[0] === 503 && gradeStatuses[1] === 200
-      && injectedGrades503 && gradeRequests[1]?.source === 'synthetic-backend';
+    const offlineControl = events.find((item) => item.normalizedRoute === 'proxy-control-offline' && item.status === 204);
+    const gradeRequestAfterOfflineControl = Boolean(offlineControl && gradeRequests.some((item) => item.sequence > offlineControl.sequence));
+    const offlineTransportDrops = offlineControl
+      ? events.filter((item) => item.sequence > offlineControl.sequence && item.transportUnavailable === true).length
+      : 0;
+    const backendSuccessAfterOfflineControl = Boolean(offlineControl && events.some((item) => item.sequence > offlineControl.sequence && item.status === 200 && item.source === 'synthetic-backend'));
+    const injectedGrades503 = retryScenario && gradeRequests[1]?.source === 'run-owned-proxy-control'
+      && gradeRequests[1]?.status === 503 && gradeRequests[1]?.academicPeriodFilterPresent === true;
+    const retryHttpSequence = retryScenario && gradeStatuses.length === 3
+      && gradeStatuses[0] === 200 && gradeStatuses[1] === 503 && gradeStatuses[2] === 200
+      && injectedGrades503 && gradeRequests[2]?.source === 'synthetic-backend'
+      && gradeRequests[1]?.academicPeriodFilterPresent === true && gradeRequests[2]?.academicPeriodFilterPresent === true
+      && gradeRequests[1]?.academicPeriodIdSha256 === sha(fixture.academicPeriodId)
+      && gradeRequests[2]?.academicPeriodIdSha256 === sha(fixture.academicPeriodId);
+    const refreshRequests = events.filter((item) => item.normalizedRoute === 'POST /auth/refresh');
+    const refreshForUnauthorizedGrades = unauthorizedScenario && gradeRequests.length >= 3
+      ? refreshRequests.filter((item) => item.sequence > gradeRequests[1].sequence && item.sequence < gradeRequests[2].sequence)
+      : [];
+    const loginSequence = events.find((item) => item.normalizedRoute === 'POST /auth/mobile/login' && item.status === 200)?.sequence ?? Number.POSITIVE_INFINITY;
+    const refreshesBeforeLogin = unauthorizedScenario ? refreshRequests.filter((item) => item.sequence < loginSequence) : [];
+    const unauthorizedRetrySequence = unauthorizedScenario
+      && gradeStatuses.length === 3 && gradeStatuses[0] === 200 && gradeStatuses[1] === 401 && gradeStatuses[2] === 401
+      && gradeRequests[1]?.source === 'run-owned-proxy-control' && gradeRequests[2]?.source === 'run-owned-proxy-control'
+      && refreshForUnauthorizedGrades.length === 1 && refreshForUnauthorizedGrades[0]?.status === 200 && refreshForUnauthorizedGrades[0]?.source === 'synthetic-backend';
     result = {
-      runId, scenario: retryScenario ? 'grades-503-retry' : 'grades-period-filter', loginHttp200: login, dashboardHttp200: dashboard,
+      runId, scenario, loginHttp200: login, dashboardHttp200: dashboard,
       gradesRequestCount: gradeRequests.length, gradesHttpStatuses: gradeStatuses, periodFilterPresent: Boolean(periodRequest), periodFilterMatchedFixture,
+      offlineTransportControlObserved: offlineRelaunchScenario ? Boolean(offlineControl) : null,
+      syntheticTransportUnavailableObserved: offlineRelaunchScenario ? offlineTransportDrops > 0 : null,
+      offlineTransportDrops,
+      backendSuccessAfterOfflineControl,
+      gradeRequestAfterOfflineControl,
       injectedGrades503, retryHttpSequence: retryScenario ? retryHttpSequence : null, gradesSequences: gradeRequests.map((item) => item.sequence),
+      unauthorizedRetrySequence: unauthorizedScenario ? unauthorizedRetrySequence : null,
+      unauthorizedGradesResponseCount: unauthorizedScenario ? injectedGradesUnauthorizedCount : null,
+      refreshHttpStatuses: unauthorizedScenario ? refreshForUnauthorizedGrades.map((item) => item.status) : null,
+      preLoginRefreshHttpStatuses: unauthorizedScenario ? refreshesBeforeLogin.map((item) => item.status) : null,
       xctestTotal: testSummary.total, xctestPassed: testSummary.passed, xctestFailed: testSummary.failed, xcodeExitCode: xcodeExit,
     };
     json('focal-assertions.json', result);
-    const validGradeEvents = retryScenario
-      ? gradeRequests.length === 2 && retryHttpSequence
-      : gradeRequests.length === 2 && gradeStatuses.every((status) => status === 200) && periodFilterMatchedFixture;
+    const validGradeEvents = offlineRelaunchScenario
+      ? gradeRequests.length >= 1 && gradeStatuses.every((status) => status === 200) && periodFilterMatchedFixture
+        && Boolean(offlineControl) && offlineTransportDrops > 0 && !backendSuccessAfterOfflineControl && !gradeRequestAfterOfflineControl
+      : retryScenario
+        ? gradeRequests.length === 3 && retryHttpSequence
+        : unauthorizedScenario
+          ? unauthorizedRetrySequence
+        : gradeRequests.length === 2 && gradeStatuses.every((status) => status === 200) && periodFilterMatchedFixture;
     if (!login || !dashboard || !validGradeEvents) throw new Error('Observed live events do not match the selected Grades scenario.');
     stage = 'RESULTS_PERSISTED';
     json('terminal-state.json', { runId, state: 'COMPLETED', stage, xcodeExitCode: xcodeExit, assertions: result });
@@ -808,7 +923,7 @@ async function main() {
     if (existsSync(evidence)) {
       json('cleanup.json', cleanup);
       const manifest = {
-        runId, task: 'LS-SP01-08 iOS Calificaciones only', scenario: retryScenario ? 'grades-503-retry' : 'grades-period-filter', startedAt, finishedAt: new Date().toISOString(),
+      runId, task: 'LS-SP02-07 iOS Calificaciones offline only', scenario, startedAt, finishedAt: new Date().toISOString(),
         state: preflightOnly ? 'PREFLIGHT_ONLY' : diagnoseBackendOnly && !error ? 'DIAGNOSTIC_READY' : error ? (testStarted ? 'TEST_FAILED_OR_INCOMPLETE' : 'BLOCKED_BEFORE_TEST') : 'COMPLETED',
         error, stage, backendProcess: backendProcessResult, backendSpawnErrorCode, isolatedDependency: isolatedDependency?.metadata ?? null, candidate: (() => { try { return candidateState(); } catch { return { status: 'UNAVAILABLE_AFTER_RUNNER_ERROR' }; } })(), deviceId, selector, testStarted, xcodeExitCode: xcodeExit, executableSha256,
         httpEventsSha256: existsSync(join(evidence, 'http-events.json')) ? fileSha(join(evidence, 'http-events.json')) : null,
@@ -817,19 +932,19 @@ async function main() {
       };
       json('run-manifest.json', manifest);
       protectTree(evidence);
-      if (preflightOnly && !error) process.stdout.write(`LS-SP01-08 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
-      if (diagnoseBackendOnly && !error) process.stdout.write(`LS-SP01-08 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
+      if (preflightOnly && !error) process.stdout.write(`LS-SP02-07 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
+      if (diagnoseBackendOnly && !error) process.stdout.write(`LS-SP02-07 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
     }
   }
   if (error) {
     process.stderr.write(`LS-SP01-08 iOS blocked/failed; runId=${runId}; ${error}\n`);
     process.exitCode = 1;
   } else if (preflightOnly) {
-    process.stdout.write(`LS-SP01-08 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
+    process.stdout.write(`LS-SP02-07 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
   } else if (diagnoseBackendOnly) {
-    process.stdout.write(`LS-SP01-08 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
+    process.stdout.write(`LS-SP02-07 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
   } else {
-    process.stdout.write(`LS-SP01-08 iOS grades focal complete; runId=${runId}; test result and cleanup verified.\n`);
+    process.stdout.write(`LS-SP02-07 iOS Grades focal complete; runId=${runId}; test result and cleanup verified.\n`);
   }
 }
 

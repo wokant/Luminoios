@@ -15,7 +15,9 @@ nonisolated enum StudentDashboardMapper {
                     subjectName: item.assessment.teachingAssignment.subject.name,
                     classroomName: item.assessment.teachingAssignment.classroom.name,
                     teacherName: "\(item.assessment.teachingAssignment.teacher.user.firstName) \(item.assessment.teachingAssignment.teacher.user.lastName)",
-                    createdAt: item.assessment.createdAt
+                    createdAt: item.assessment.createdAt,
+                    weight: item.assessment.weight,
+                    subjectCode: item.assessment.teachingAssignment.subject.code
                 )
             },
             summaries: response.summary.map {
