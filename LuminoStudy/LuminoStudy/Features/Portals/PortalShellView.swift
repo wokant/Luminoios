@@ -96,6 +96,8 @@ struct PortalShellView: View {
                         context: dashboardContext,
                         academicPeriodId: selectedGradesPeriodID.isEmpty ? nil : selectedGradesPeriodID
                     )
+                case "Inicio":
+                    await studentDashboardViewModel.load(context: dashboardContext)
                 default:
                     break
                 }

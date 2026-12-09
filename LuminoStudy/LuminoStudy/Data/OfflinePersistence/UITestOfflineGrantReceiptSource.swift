@@ -9,6 +9,15 @@ nonisolated struct StaleGradesUITestMonotonicClock: OfflineMonotonicClock {
     var bootSessionID: String? { systemClock.bootSessionID }
 }
 
+/// Test-only presentation clock used to cross Dashboard freshness without
+/// changing grant validation, snapshot retention, or snapshot writes.
+nonisolated struct StaleDashboardUITestMonotonicClock: OfflineMonotonicClock {
+    private let systemClock = SystemOfflineMonotonicClock()
+
+    var uptime: TimeInterval { systemClock.uptime + 16 * 60 }
+    var bootSessionID: String? { systemClock.bootSessionID }
+}
+
 /// Opt-in UI-test-only grant source. It signs a deterministic synthetic authorization
 /// in memory and is never included in Release or the default app composition.
 actor UITestOfflineGrantReceiptSource: OfflineGrantReceiptSource {
@@ -45,7 +54,7 @@ actor UITestOfflineGrantReceiptSource: OfflineGrantReceiptSource {
         matching hint: PortalContext
     ) async -> OfflineGrantReceipt? {
         guard hint.role == .student,
-              module == .subjects || module == .schedule || module == .grades || module == .attendance else { return nil }
+              module == .dashboard || module == .subjects || module == .schedule || module == .grades || module == .attendance else { return nil }
         do {
             let scope = try await makeScope(module: module, filters: filters, hint: hint)
             let receiptKey = ReceiptKey(module: module, context: hint, filterKey: Self.canonicalFilterKey(filters))

@@ -133,6 +133,97 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveStudentDashboardPartialSnapshotSurvivesOfflineRelaunchAndRefresh() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            throw XCTSkip("The run-owned loopback Dashboard Backend is required")
+        }
+        let suiteName = "com.wokant.LuminoStudy.uitest.offline-context.\(UUID().uuidString.lowercased())"
+        let app = try launchLiveAttendanceStudent(offlineGrantSuiteName: suiteName)
+        func configureLaunch() {
+            app.launchArguments = ["--ui-test-offline-signed-grant"]
+            app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+            app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+            app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = suiteName
+        }
+        defer {
+            if app.state == .runningForeground { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+
+        let studentName = app.staticTexts["studentDashboardStudentName"]
+        XCTAssertTrue(studentName.waitForExistence(timeout: 20), "The live Dashboard must load before its partial encrypted snapshot is inspected")
+        let status = app.descendants(matching: .any)["dashboardOfflineSnapshotStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "A verified Dashboard grant should save the allowlisted snapshot")
+        XCTAssertTrue(status.label.contains("Guardado para consulta sin conexión") || status.label.contains("Saved for offline use"))
+        attachLiveScreenshot(app, name: "LS-SP02-06-ios-dashboard-online-stored")
+
+        try await setSyntheticProxyAvailability(baseURL: baseURL, available: false)
+        app.terminate()
+        configureLaunch()
+        app.launch()
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30), "The valid synthetic session must restore offline")
+        let homeTab = app.tabBars.buttons["Inicio"]
+        XCTAssertTrue(homeTab.waitForExistence(timeout: 10))
+        homeTab.tap()
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "The Dashboard must render its encrypted partial snapshot after process relaunch")
+        XCTAssertTrue(status.label.contains("Información almacenada") || status.label.contains("Stored information"))
+        XCTAssertFalse(app.staticTexts["studentDashboardStudentName"].exists, "Profile identifiers are excluded from Dashboard snapshots")
+        XCTAssertFalse(app.staticTexts["studentDashboardInstitution"].exists, "Institution profile data is excluded from Dashboard snapshots")
+        XCTAssertTrue(app.otherElements["studentDashboardOfflineUnavailable"].exists || app.staticTexts["Información no disponible sin conexión"].exists)
+        XCTAssertFalse(app.staticTexts["Private task title"].exists)
+        XCTAssertFalse(app.staticTexts["Private event title"].exists)
+        attachLiveScreenshot(app, name: "LS-SP02-06-ios-dashboard-offline-relaunch")
+
+        try await setSyntheticProxyAvailability(baseURL: baseURL, available: true)
+        let reconnect = app.buttons["dashboardOfflineTestReconnect"]
+        XCTAssertTrue(reconnect.waitForExistence(timeout: 5), "The signed-grant test surface must allow the normal recovery notification after the synthetic transport returns")
+        reconnect.tap()
+        XCTAssertTrue(studentName.waitForExistence(timeout: 20), "Successful session revalidation should restore the online Dashboard")
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.label.contains("Guardado para consulta sin conexión") || status.label.contains("Saved for offline use"))
+        attachLiveScreenshot(app, name: "LS-SP02-06-ios-dashboard-reconnected")
+    }
+
+    @MainActor
+    func testLiveStudentDashboardStaleSnapshotAppearsAfterOfflineRefresh() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              URL(string: baseURL)?.host == "127.0.0.1" else {
+            throw XCTSkip("The run-owned loopback Dashboard Backend is required")
+        }
+        let suiteName = "com.wokant.LuminoStudy.uitest.offline-context.\(UUID().uuidString.lowercased())"
+        let app = try launchLiveAttendanceStudent(offlineGrantSuiteName: suiteName, staleDashboardSnapshot: true)
+        defer {
+            if app.state == .runningForeground { _ = logoutLiveSessionIfPresent(app) }
+            app.terminate()
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+
+        let studentName = app.staticTexts["studentDashboardStudentName"]
+        XCTAssertTrue(studentName.waitForExistence(timeout: 20), "The live Dashboard must save its authorized partial snapshot before the offline read")
+        let status = app.staticTexts["dashboardOfflineSnapshotStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.label.contains("Guardado para consulta sin conexión") || status.label.contains("Saved for offline use"))
+        attachLiveScreenshot(app, name: "LS-SP02-06-ios-dashboard-online-stored-before-stale-read")
+
+        try await setSyntheticProxyAvailability(baseURL: baseURL, available: false)
+        let refresh = app.buttons["debugDashboardRefreshTrigger"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 5), "The DEBUG-only trigger invokes the same refreshDashboard handler as pull-to-refresh")
+        refresh.tap()
+
+        XCTAssertTrue(status.waitForExistence(timeout: 15), "The failed online refresh should fall back to the authorized encrypted Dashboard snapshot")
+        XCTAssertTrue(status.label.contains("Información almacenada") && status.label.contains("desactualizada"), "A snapshot beyond the 15-minute freshness window must be identified as stale")
+        XCTAssertTrue(app.staticTexts["Synthetic School Year 2026"].exists, "Allowlisted partial Dashboard content remains visible while stale")
+        XCTAssertFalse(app.staticTexts["studentDashboardStudentName"].exists, "Profile identifiers remain excluded from offline snapshots")
+        XCTAssertFalse(app.staticTexts["Private task title"].exists)
+        XCTAssertFalse(app.staticTexts["Private event title"].exists)
+        attachLiveScreenshot(app, name: "LS-SP02-06-ios-dashboard-stale-offline-refresh")
+    }
+
+    @MainActor
     func testLiveStudentAttendanceEncryptedSnapshotSurvivesOfflineRelaunch() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
@@ -660,7 +751,7 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchLiveAttendanceStudent(offlineGrantSuiteName: String? = nil) throws -> XCUIApplication {
+    private func launchLiveAttendanceStudent(offlineGrantSuiteName: String? = nil, staleDashboardSnapshot: Bool = false) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
               let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
@@ -674,6 +765,12 @@ final class LuminoStudyUITests: XCTestCase {
         app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
         if let offlineGrantSuiteName {
             app.launchArguments = ["--ui-test-offline-signed-grant"]
+            if staleDashboardSnapshot {
+                app.launchArguments.append(contentsOf: [
+                    "--ui-test-stale-dashboard-clock",
+                    "--lumino-test-refresh-handler-marker",
+                ])
+            }
             app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = offlineGrantSuiteName
             UserDefaults(suiteName: offlineGrantSuiteName)?.removePersistentDomain(forName: offlineGrantSuiteName)
         }
