@@ -5,7 +5,18 @@ struct StudentGradesView: View {
     @Environment(\.locale) private var locale
     @ObservedObject var viewModel: StudentDashboardViewModel
     let context: StudentDashboardContext
+    let onPeriodSelectionChange: ((String) -> Void)?
     @State private var selectedPeriodId = ""
+
+    init(
+        viewModel: StudentDashboardViewModel,
+        context: StudentDashboardContext,
+        onPeriodSelectionChange: ((String) -> Void)? = nil
+    ) {
+        self.viewModel = viewModel
+        self.context = context
+        self.onPeriodSelectionChange = onPeriodSelectionChange
+    }
 
     var body: some View {
         Group {
@@ -26,7 +37,16 @@ struct StudentGradesView: View {
         .task(id: context.schoolId) {
             await viewModel.loadGrades(context: context, academicPeriodId: selectedPeriodId.isEmpty ? nil : selectedPeriodId)
         }
+        .onChange(of: viewModel.gradesState) { _, state in
+            guard selectedPeriodId.isEmpty,
+                  case .success(let grades) = state,
+                  grades.isOfflineSnapshot,
+                  let periodId = grades.offlineSnapshotPeriodId,
+                  grades.periods.contains(where: { $0.id == periodId }) else { return }
+            selectedPeriodId = periodId
+        }
         .onChange(of: selectedPeriodId) { _, periodId in
+            onPeriodSelectionChange?(periodId)
             Task { await viewModel.loadGrades(context: context, academicPeriodId: periodId.isEmpty ? nil : periodId) }
         }
         .accessibilityIdentifier("studentGrades")
@@ -41,6 +61,27 @@ struct StudentGradesView: View {
     private func gradesContent(_ grades: StudentGrades) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if grades.isOfflineSnapshot {
+                    Label {
+                        let freshness = grades.offlineSnapshotIsFresh.map {
+                            $0 ? copy("Actualizada", "Up to date") : copy("Desactualizada", "Out of date")
+                        }
+                        if let updatedAt = grades.offlineSnapshotUpdatedAt {
+                            Text(copy("Información almacenada", "Stored information"))
+                                + Text(" · \(freshness ?? copy("Estado desconocido", "Status unknown")) · ")
+                                + Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
+                        } else {
+                            Text(copy("Información almacenada", "Stored information"))
+                                + Text(" · \(freshness ?? copy("Estado desconocido", "Status unknown"))")
+                        }
+                    } icon: {
+                        Image(systemName: "checkmark.icloud")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                    .accessibilityIdentifier("studentGradesOfflineStatus")
+                }
+
                 if !grades.periods.isEmpty {
                     Picker(copy("Periodo académico", "Academic period"), selection: $selectedPeriodId) {
                         Text(copy("Todos los periodos", "All periods")).tag("")
@@ -59,20 +100,27 @@ struct StudentGradesView: View {
                 }
 
                 ForEach(grades.items) { item in
-                    academicCard(title: item.assessmentName, symbol: "checkmark.seal") {
+                    academicCard(
+                        title: grades.isOfflineSnapshot ? copy("Evaluación", "Assessment") : item.assessmentName,
+                        symbol: "checkmark.seal"
+                    ) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(scoreLabel(item))
                                 .font(.title3.weight(.semibold))
                                 .monospacedDigit()
-                            Text("\(item.subjectName) · \(item.classroomName)")
+                            Text(subjectLabel(item, offline: grades.isOfflineSnapshot))
                                 .font(.subheadline)
-                            Text("\(item.periodName) · \(item.teacherName)")
+                            Text(grades.isOfflineSnapshot ? item.periodName : "\(item.periodName) · \(item.teacherName)")
                                 .font(.subheadline)
                                 .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
-                            Text(StudentDashboardFormatting.dateOrDateTime(item.createdAt, locale: locale))
-                                .font(.caption)
-                                .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
-                            if let comment = item.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
+                            if !grades.isOfflineSnapshot {
+                                Text(StudentDashboardFormatting.dateOrDateTime(item.createdAt, locale: locale))
+                                    .font(.caption)
+                                    .foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+                            }
+                            if !grades.isOfflineSnapshot,
+                               let comment = item.comment?.trimmingCharacters(in: .whitespacesAndNewlines),
+                               !comment.isEmpty {
                                 Text(copy("Comentario del profesor", "Teacher feedback"))
                                     .font(.subheadline.weight(.semibold))
                                 Text(comment)
@@ -120,6 +168,13 @@ struct StudentGradesView: View {
         guard let score = item.score else { return copy("Sin publicar", "Not published") }
         guard let maxScore = item.maxScore else { return formatted(score) }
         return "\(formatted(score)) / \(formatted(maxScore))"
+    }
+
+    private func subjectLabel(_ item: StudentGradeItem, offline: Bool) -> String {
+        if offline, let code = item.subjectCode {
+            return "\(item.subjectName) · \(code)"
+        }
+        return offline ? item.subjectName : "\(item.subjectName) · \(item.classroomName)"
     }
 
     private func formatted(_ value: String) -> String {

@@ -123,6 +123,156 @@ final class LuminoStudyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLiveStudentGradesEncryptedSnapshotSurvivesOfflineRelaunch() async throws {
+        try await runGradesOfflineRelaunch(staleSnapshot: false)
+    }
+
+    @MainActor
+    func testLiveStudentGradesStaleSnapshotIsVisibleAfterOfflineRelaunch() async throws {
+        try await runGradesOfflineRelaunch(staleSnapshot: true)
+    }
+
+    @MainActor
+    private func runGradesOfflineRelaunch(staleSnapshot: Bool) async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let baseURL = environment["LUMINO_MOBILE_TEST_BASE_URL"],
+              let email = environment["LUMINO_MOBILE_TEST_EMAIL"],
+              let password = environment["LUMINO_MOBILE_TEST_PASSWORD"],
+              let parsedURL = URL(string: baseURL), parsedURL.host == "127.0.0.1",
+              let runID = environment["LUMINO_UI_TEST_RUN_ID"], runID.count == 32 else {
+            throw XCTSkip("The run-owned loopback Grades backend, synthetic credentials, and run identity are required")
+        }
+        let formattedRunID = "\(runID.prefix(8))-\(runID.dropFirst(8).prefix(4))-\(runID.dropFirst(12).prefix(4))-\(runID.dropFirst(16).prefix(4))-\(runID.suffix(12))"
+        let suiteUUID = try XCTUnwrap(UUID(uuidString: formattedRunID))
+
+        let suiteName = "com.wokant.LuminoStudy.uitest.offline-context.\(suiteUUID.uuidString.lowercased())"
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-offline-signed-grant"]
+        if staleSnapshot || environment["LUMINO_UI_TEST_STALE_GRADES"] == "1" {
+            app.launchArguments.append("--ui-test-stale-grades-clock")
+        }
+        app.launchEnvironment["LUMINO_API_BASE_URL"] = baseURL
+        app.launchEnvironment["LUMINO_API_ENVIRONMENT"] = "development"
+        app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"] = suiteName
+        app.launchEnvironment["LUMINO_UI_TEST_RUN_ID"] = runID
+
+        defer {
+            app.terminate()
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        app.launch()
+
+        let emailField = app.textFields["loginEmailField"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 20))
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["loginPasswordField"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+        passwordField.tap()
+        passwordField.typeText(password)
+        app.buttons["loginSubmitButton"].tap()
+
+        let institutionSelector = app.scrollViews["institutionSelectionScreen"]
+        if institutionSelector.waitForExistence(timeout: 5) {
+            let institution = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "institutionOption-")).firstMatch
+            XCTAssertTrue(institution.waitForExistence(timeout: 5))
+            institution.tap()
+        }
+        let roleSelector = app.scrollViews["roleSelectionScreen"]
+        if roleSelector.waitForExistence(timeout: 5) {
+            let student = app.buttons["roleOption-STUDENT"]
+            XCTAssertTrue(student.waitForExistence(timeout: 5))
+            student.tap()
+        }
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30))
+
+        openGrades(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["4,5 / 5"].exists)
+        let periodPicker = app.descendants(matching: .any)["studentGradesPeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        attachLiveScreenshot(app, name: "LS-SP02-07-ios-grades-online-before-relaunch")
+
+        try await setSyntheticProxyAvailability(baseURL: baseURL, available: false)
+        app.terminate()
+        XCTAssertEqual(app.launchEnvironment["LUMINO_UI_TEST_CONTEXT_SUITE"], suiteName)
+        XCTAssertTrue(app.launchArguments.contains("--ui-test-offline-signed-grant"))
+        XCTAssertEqual(app.launchEnvironment["LUMINO_UI_TEST_RUN_ID"], runID)
+        app.launch()
+
+        XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 30), "The persisted, revalidated student context should restore without an online refresh")
+        let moreTab = app.tabBars.buttons["Más"]
+        XCTAssertTrue(moreTab.waitForExistence(timeout: 10))
+        moreTab.tap()
+        let gradesDestination = app.buttons["portalDestination-Calificaciones"]
+        XCTAssertTrue(gradesDestination.waitForExistence(timeout: 10))
+        gradesDestination.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["studentGrades"].waitForExistence(timeout: 20))
+        let offlineStatus = app.descendants(matching: .any)["studentGradesOfflineStatus"]
+        XCTAssertTrue(offlineStatus.waitForExistence(timeout: 10))
+        let expectsStaleSnapshot = staleSnapshot || environment["LUMINO_UI_TEST_STALE_GRADES"] == "1"
+        if expectsStaleSnapshot {
+            XCTAssertTrue(offlineStatus.label.contains("Desactualizada"), "A Grade snapshot older than the 15-minute freshness interval must be labeled out of date")
+        } else {
+            XCTAssertTrue(offlineStatus.label.contains("Actualizada"), "A freshly downloaded Grade snapshot must be labeled up to date")
+        }
+        XCTAssertTrue(app.staticTexts["Synthetic Period 1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["4,5 / 5"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic Mobile Mathematics")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Evaluación"].exists, "Offline Grades must use the approved generic assessment label")
+        XCTAssertFalse(app.staticTexts["Synthetic Mobile Quiz 1"].exists, "Offline Grades must not expose the excluded free-text assessment name")
+        XCTAssertFalse(app.staticTexts["Synthetic pedagogical feedback for the mobile student."].exists, "Offline Grades must not expose excluded comments")
+        XCTAssertFalse(app.staticTexts["Synthetic Grades Teacher"].exists, "Offline Grades must not expose teacher identity")
+        attachLiveScreenshot(
+            app,
+            name: expectsStaleSnapshot
+                ? "LS-SP02-07-ios-grades-offline-stale-after-process-relaunch"
+                : "LS-SP02-07-ios-grades-offline-after-process-relaunch"
+        )
+
+        XCTAssertTrue(logoutLiveSessionIfPresent(app), "Offline logout must invalidate the encrypted cache/key and return to Login")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 20), "A second cold start after logout must not restore the signed Grades snapshot")
+        XCTAssertFalse(app.buttons["portalContextMenu"].exists, "No student context may remain accessible after offline logout")
+    }
+
+    @MainActor
+    func testLiveStudentGrades401BlocksCachedSnapshotDuringRefresh() throws {
+        let app = try launchLiveGradesStudent()
+        defer { _ = logoutLiveSessionIfPresent(app) }
+
+        openGrades(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20), "The first online response must create an authorized Grade snapshot")
+        XCTAssertTrue(app.staticTexts["4,5 / 5"].exists)
+
+        let periodPicker = app.descendants(matching: .any)["studentGradesPeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+
+        let loading = app.staticTexts["Cargando calificaciones…"]
+        XCTAssertTrue(loading.waitForExistence(timeout: 5), "The 401-triggered refresh must keep Grades in a loading state")
+        XCTAssertFalse(app.staticTexts["4,5 / 5"].exists, "The cached Grade must not be shown while session authorization is being revalidated")
+        attachLiveScreenshot(app, name: "LS-SP02-07-ios-grades-401-refresh-pending")
+
+        XCTAssertTrue(app.staticTexts["Bienvenido de nuevo"].waitForExistence(timeout: 30), "A repeated 401 after real token refresh must return the user to Login")
+        XCTAssertFalse(app.staticTexts["4,5 / 5"].exists, "An unauthorized Grades response must not fall back to the encrypted snapshot")
+        XCTAssertFalse(app.buttons["portalContextMenu"].exists)
+        attachLiveScreenshot(app, name: "LS-SP02-07-ios-grades-401-cache-blocked")
+    }
+
+    @MainActor
     func testDiagnosticAttendanceLoadingAccessibilityDuringFilteredRequest() throws {
         let app = try launchLiveAttendanceStudent()
         defer {
@@ -267,13 +417,27 @@ final class LuminoStudyUITests: XCTestCase {
         defer { _ = logoutLiveSessionIfPresent(app) }
 
         openGrades(in: app)
+        XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
+        let periodPicker = app.descendants(matching: .any)["studentGradesPeriodFilter"]
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        periodPicker.tap()
+        let periodOption = app.buttons["Synthetic Period 1"]
+        XCTAssertTrue(periodOption.waitForExistence(timeout: 5))
+        periodOption.tap()
+
+        XCTAssertTrue(app.staticTexts["Cargando calificaciones…"].waitForExistence(timeout: 5), "The selected period request must remain in loading while the synthetic proxy prepares its HTTP 503 response")
+        attachLiveScreenshot(app, name: "LS-SP02-07-ios-grades-loading-period-selected")
         let retry = app.buttons["Reintentar"]
         XCTAssertTrue(retry.waitForExistence(timeout: 20), "The real HTTP 503 must show a recoverable grades error.")
         attachLiveScreenshot(app, name: "LS-SP01-UI-ios-grades-http-503")
         retry.tap()
+        XCTAssertTrue(app.staticTexts["Cargando calificaciones…"].waitForExistence(timeout: 5), "Retry must issue the selected-period request and expose the loading state")
+        attachLiveScreenshot(app, name: "LS-SP02-07-ios-grades-retry-loading-period-selected")
         XCTAssertTrue(app.staticTexts["Synthetic Mobile Quiz 1"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["4,5 / 5"].exists)
         XCTAssertTrue(app.staticTexts["Synthetic pedagogical feedback for the mobile student."].exists)
+        XCTAssertTrue(periodPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(periodPicker.label.contains("Synthetic Period 1"), "The selected period must remain visible after the retry response")
         attachLiveScreenshot(app, name: "LS-SP01-UI-ios-grades-recovered-after-retry")
     }
 
@@ -931,6 +1095,23 @@ final class LuminoStudyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["portalContextMenu"].exists, "A schedule 503 must preserve the authenticated context")
         XCTAssertTrue(app.tabBars.buttons["Horario"].exists, "The authenticated student portal should remain on Schedule after retry")
         attachLiveScreenshot(app, name: "LS-SP01-UI-ios-schedule-empty-after-retry")
+    }
+
+    @MainActor
+    func testStudentMoreMenuOpensGradesModule() throws {
+        let app = XCUIApplication()
+        launch(app, scenario: "student", dashboardFixture: true)
+        signInToFixture(app)
+
+        let moreTab = app.tabBars.buttons["Más"]
+        XCTAssertTrue(moreTab.waitForExistence(timeout: 10))
+        moreTab.tap()
+
+        let gradesDestination = app.buttons["portalDestination-Calificaciones"]
+        XCTAssertTrue(gradesDestination.waitForExistence(timeout: 10))
+        gradesDestination.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["studentGrades"].waitForExistence(timeout: 10))
     }
 
     @MainActor

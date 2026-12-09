@@ -191,7 +191,7 @@ nonisolated struct OfflineGrantVerifier: Sendable {
             guard OfflineAcademicModule(rawValue: module.module) != nil,
                   seen.insert(module.module).inserted,
                   module.methods == ["GET"],
-                  module.filters.keys.allSatisfy({ $0 == "academicPeriodId" }),
+                  module.filters.keys.allSatisfy({ $0 == "academicYearId" || $0 == "academicPeriodId" }),
                   module.filters.values.allSatisfy(Self.isUUID) else {
                 throw OfflinePersistenceError.invalidGrant
             }

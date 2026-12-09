@@ -196,7 +196,46 @@ enum OfflinePersistenceRuntime {
         return snapshot
     }
 
-    static func handleAuthorizationFailure(statusCode: Int, module: OfflineAcademicModule, matching hint: PortalContext) async {
+    /// Resolves a uniquely authorized year/period partition only from scopes loaded
+    /// from verified grant receipts. A UI selection can narrow that set, never grant
+    /// authority; ambiguous and incomplete grant scopes fail closed.
+    static func uniquelyAuthorizedFilters(
+        module: OfflineAcademicModule,
+        requestedFilters: [String: String],
+        matching hint: PortalContext
+    ) async -> [String: String]? {
+        guard accessEnabled,
+              hint.role == .student,
+              offlineContext == nil || (
+                  offlineContext?.userID == hint.profileID
+                      && offlineContext?.institutionID == hint.schoolID
+                      && offlineContext?.role == hint.role.rawValue
+              ),
+              let store else { return nil }
+
+        if authorizedScopes.isEmpty {
+            guard let access = try? await store.discoverOfflineAccess(matching: hint),
+                  access.context.userID == hint.profileID,
+                  access.context.institutionID == hint.schoolID,
+                  access.context.role == hint.role.rawValue else { return nil }
+            offlineContext = access.context
+            authorizedScopes = access.scopes
+        }
+
+        return OfflineGrantScopeSelection.uniqueFilters(
+            from: authorizedScopes,
+            module: module,
+            requestedFilters: requestedFilters,
+            matching: hint
+        )
+    }
+
+    static func handleAuthorizationFailure(
+        statusCode: Int,
+        module: OfflineAcademicModule,
+        filters: [String: String] = [:],
+        matching hint: PortalContext
+    ) async {
         guard statusCode == 401 || statusCode == 403 else { return }
         var scopes = authorizedScopes.filter {
             $0.userID == hint.profileID && $0.institutionID == hint.schoolID
@@ -214,8 +253,8 @@ enum OfflinePersistenceRuntime {
             scopes = discovered.scopes
         }
         if statusCode == 403 {
-            scopes.removeAll { $0.module != module || !$0.filters.isEmpty }
-            authorizedScopes.removeAll { $0.module == module }
+            scopes.removeAll { $0.module != module || $0.filters != filters }
+            authorizedScopes.removeAll { $0.module == module && $0.filters == filters }
         }
         for scope in scopes {
             try? await store.authorizationRejected(statusCode: statusCode, scope: scope)
@@ -229,6 +268,7 @@ enum OfflinePersistenceRuntime {
         module: OfflineAcademicModule,
         payload: Data,
         grant: OfflineGrantReceipt,
+        filters: [String: String] = [:],
         matching hint: PortalContext
     ) async -> Bool {
         guard accessEnabled,
@@ -239,7 +279,7 @@ enum OfflinePersistenceRuntime {
               grant.claims.schoolId == hint.schoolID,
               grant.claims.role == hint.role.rawValue,
               grant.claims.modules.contains(where: {
-                  $0.module == module.rawValue && $0.methods == ["GET"] && $0.filters.isEmpty
+                  $0.module == module.rawValue && $0.methods == ["GET"] && $0.filters == filters
               }) else { return false }
         let generation = accessGeneration
         do {
@@ -251,10 +291,11 @@ enum OfflinePersistenceRuntime {
                 role: grant.claims.role,
                 studentID: grant.claims.studentId,
                 contextRevision: grant.claims.contextRevision,
-                module: module
+                module: module,
+                filters: filters
             )
             guard scope.module == module,
-                  scope.filters.isEmpty,
+                  scope.filters == filters,
                   currentGenerationFor(hint: hint),
                   generation == accessGeneration else { return false }
             let draft = try OfflineSnapshotDraft(scope: scope, allowlistedPayload: payload)

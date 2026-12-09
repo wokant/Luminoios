@@ -45,7 +45,7 @@ nonisolated struct OfflineSnapshotScope: Codable, Equatable, Hashable, Sendable 
               role == "STUDENT",
               contextRevision.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil,
               deviceThumbprint.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil,
-              filters.keys.allSatisfy({ $0 == "academicPeriodId" }),
+              filters.keys.allSatisfy({ $0 == "academicYearId" || $0 == "academicPeriodId" }),
               filters.values.allSatisfy({ UUID(uuidString: $0) != nil }) else {
             throw OfflinePersistenceError.invalidContext
         }

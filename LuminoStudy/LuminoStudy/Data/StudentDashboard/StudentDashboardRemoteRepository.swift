@@ -4,15 +4,18 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
     private let httpClient: any HTTPClient
     private let authenticationRepository: any AuthenticationRepository
     private let offlineGrantSource: any OfflineGrantReceiptSource
+    private let gradesOfflineCache: any StudentGradesOfflineCache
 
     init(
         httpClient: any HTTPClient,
         authenticationRepository: any AuthenticationRepository,
-        offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource()
+        offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource(),
+        gradesOfflineCache: any StudentGradesOfflineCache = RuntimeStudentGradesOfflineCache()
     ) {
         self.httpClient = httpClient
         self.authenticationRepository = authenticationRepository
         self.offlineGrantSource = offlineGrantSource
+        self.gradesOfflineCache = gradesOfflineCache
     }
 
     func load(context: StudentDashboardContext) async throws -> StudentDashboard {
@@ -202,10 +205,25 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
 
     func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades {
         guard !context.schoolId.isEmpty else { throw StudentDashboardFailure.institutionAccessDenied }
+        let filters = gradesOfflineFilters(context: context, academicPeriodId: academicPeriodId)
+        if await gradesOfflineCache.isOfflineSession() {
+            guard let filters,
+                  let hint = context.offlineSelectionHint,
+                  let cached = await gradesOfflineCache.read(filters: filters, matching: hint) else {
+                throw StudentDashboardFailure.networkUnavailable
+            }
+            return cached
+        }
         let token: String
         do {
             token = try await authenticationRepository.validAccessToken()
         } catch let error as AuthenticationError {
+            if isTemporaryAuthenticationFailure(error),
+               let filters,
+               let hint = context.offlineSelectionHint,
+               let cached = await gradesOfflineCache.read(filters: filters, matching: hint) {
+                return cached
+            }
             throw map(error)
         }
         var queryItems = context.academicYearId.map { [URLQueryItem(name: "academicYearId", value: $0)] } ?? []
@@ -217,12 +235,84 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/grades", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: ApiStudentGradesResponseDto.self
             )
-            return StudentDashboardMapper.map(response)
+            let mapped = StudentDashboardMapper.map(response)
+            if let hint = context.offlineSelectionHint, let filters {
+                await gradesOfflineCache.onlineResponseSucceeded(matching: hint)
+                await persistGrades(response, filters: filters, hint: hint)
+            }
+            return mapped
         } catch let error as HTTPClientError {
+            if case .http(let status, _) = error, status == 401 || status == 403 {
+                if let hint = context.offlineSelectionHint, let filters {
+                    await gradesOfflineCache.handleAuthorizationFailure(
+                        statusCode: status,
+                        filters: filters,
+                        matching: hint
+                    )
+                }
+                throw map(error)
+            }
+            if isTemporaryRequestFailure(error), let filters,
+               let hint = context.offlineSelectionHint,
+               let cached = await gradesOfflineCache.read(filters: filters, matching: hint) {
+                return cached
+            }
             throw map(error)
         } catch let error as AuthenticationError {
+            if isTemporaryAuthenticationFailure(error),
+               let filters,
+               let hint = context.offlineSelectionHint,
+               let cached = await gradesOfflineCache.read(filters: filters, matching: hint) {
+                return cached
+            }
             throw map(error)
         }
+    }
+
+    private func gradesOfflineFilters(
+        context: StudentDashboardContext,
+        academicPeriodId: String?
+    ) -> [String: String]? {
+        var filters: [String: String] = [:]
+        if let academicYearId = context.academicYearId {
+            guard UUID(uuidString: academicYearId) != nil else { return nil }
+            filters["academicYearId"] = academicYearId.lowercased()
+        }
+        if let academicPeriodId, !academicPeriodId.isEmpty {
+            guard UUID(uuidString: academicPeriodId) != nil else { return nil }
+            filters["academicPeriodId"] = academicPeriodId.lowercased()
+        }
+        return filters
+    }
+
+    private func persistGrades(
+        _ response: ApiStudentGradesResponseDto,
+        filters: [String: String],
+        hint: PortalContext
+    ) async {
+        let academicYearId = filters["academicYearId"]
+            ?? response.academicYear?.id
+            ?? response.enrollment?.academicYear.id
+        guard let academicYearId, UUID(uuidString: academicYearId) != nil else { return }
+
+        let academicPeriodId = filters["academicPeriodId"]
+            ?? (response.periods.count == 1 ? response.periods.first?.id : nil)
+        guard let academicPeriodId, UUID(uuidString: academicPeriodId) != nil else { return }
+
+        let exactFilters = [
+            "academicYearId": academicYearId.lowercased(),
+            "academicPeriodId": academicPeriodId.lowercased()
+        ]
+        guard let receipt = await offlineGrantSource.receipt(
+            for: .grades,
+            filters: exactFilters,
+            matching: hint
+        ) else { return }
+        await gradesOfflineCache.save(response: response, filters: exactFilters, grant: receipt, matching: hint)
+    }
+
+    private func isTemporaryAuthenticationFailure(_ error: AuthenticationError) -> Bool {
+        error == .networkUnavailable || error == .timedOut
     }
 
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance {
