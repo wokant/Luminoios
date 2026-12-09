@@ -7,6 +7,255 @@ import Testing
 
 @MainActor
 struct OfflinePersistenceTests {
+    @Test func attendanceSnapshotPersistsOnlyApprovedFieldsAndPreservesCivilDate() throws {
+        let response = try JSONDecoder().decode(ApiStudentAttendanceResponseDto.self, from: Data(#"""
+        {
+          "enrollment":{"id":"11111111-1111-4111-8111-111111111111","academicYear":{"id":"22222222-2222-4222-8222-222222222222","name":"DO_NOT_PERSIST_YEAR"},"classroom":{"id":"33333333-3333-4333-8333-333333333333","name":"DO_NOT_PERSIST_CLASS","gradeLevel":"9"}},
+          "academicYear":{"id":"22222222-2222-4222-8222-222222222222","name":"DO_NOT_PERSIST_YEAR"},
+          "periods":[{"id":"44444444-4444-4444-8444-444444444444","name":"Synthetic Period","startsOn":"2026-01-01","endsOn":"2026-06-30","isClosed":false}],
+          "items":[{"id":"55555555-5555-4555-8555-555555555555","attendanceDate":"2026-03-02T00:00:00Z","status":"ABSENT","note":"DO_NOT_PERSIST_NOTE","teachingAssignment":{"id":"66666666-6666-4666-8666-666666666666","subject":{"id":"77777777-7777-4777-8777-777777777777","name":"Synthetic Mathematics","code":"MAT-9"},"teacher":{"user":{"firstName":"DO_NOT_PERSIST_TEACHER","lastName":"Teacher"}}}}],
+          "summary":{"total":1,"present":0,"absent":1,"late":0,"justified":0,"attendancePercentage":0}
+        }
+        """#.utf8))
+        let periodID = "44444444-4444-4444-8444-444444444444"
+        let filters = [
+            "academicYearId": "22222222-2222-4222-8222-222222222222",
+            "academicPeriodId": periodID
+        ]
+
+        let payload = try OfflineAttendanceCodec.encode(response, filters: filters)
+        let encoded = String(decoding: payload, as: UTF8.self)
+        let decoded = try OfflineAttendanceCodec.decode(
+            payload,
+            downloadedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            isFresh: false,
+            academicPeriodId: periodID
+        )
+
+        #expect(!encoded.contains("DO_NOT_PERSIST"))
+        #expect(decoded.isOfflineSnapshot)
+        #expect(decoded.offlineSnapshotIsFresh == false)
+        #expect(decoded.offlineSnapshotPeriodId == periodID)
+        #expect(decoded.items.first?.attendanceDate == "2026-03-02")
+        #expect(decoded.items.first?.subjectName == "Synthetic Mathematics")
+        #expect(decoded.items.first?.note == nil)
+        #expect(decoded.items.first?.teacherName.isEmpty == true)
+        #expect(decoded.summary.absent == 1)
+    }
+
+    @Test func attendanceSnapshotRejectsUnapprovedFiltersAndNonCivilTimestamps() throws {
+        let response = try JSONDecoder().decode(ApiStudentAttendanceResponseDto.self, from: Data(#"""
+        {"enrollment":{"id":"11111111-1111-4111-8111-111111111111","academicYear":{"id":"22222222-2222-4222-8222-222222222222","name":"Synthetic Year"},"classroom":{"id":"33333333-3333-4333-8333-333333333333","name":"9A","gradeLevel":"9"}},"academicYear":{"id":"22222222-2222-4222-8222-222222222222","name":"Synthetic Year"},"periods":[{"id":"44444444-4444-4444-8444-444444444444","name":"P1","startsOn":"2026-01-01","endsOn":"2026-06-30","isClosed":false}],"items":[{"id":"55555555-5555-4555-8555-555555555555","attendanceDate":"2026-03-02T08:00:00Z","status":"ABSENT","note":null,"teachingAssignment":{"id":"66666666-6666-4666-8666-666666666666","subject":{"id":"77777777-7777-4777-8777-777777777777","name":"Mathematics","code":null},"teacher":{"user":{"firstName":"Synthetic","lastName":"Teacher"}}}}],"summary":{"total":1,"present":0,"absent":1,"late":0,"justified":0,"attendancePercentage":0}}
+        """#.utf8))
+        let filters = ["academicYearId": "22222222-2222-4222-8222-222222222222", "academicPeriodId": "44444444-4444-4444-8444-444444444444"]
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineAttendanceCodec.encode(response, filters: filters)
+        }
+    }
+
+    @Test func attendanceRepositoryPersistsOnlyTheSelectedSignedPeriod() async throws {
+        let fixture = try attendanceRepositoryFixture()
+        let http = GradesOfflineTestHTTPClient(response: fixture.responseData)
+        let cache = AttendanceOfflineTestCache(expectedFilters: fixture.filters, expectedHint: fixture.hint)
+        let repository = makeAttendanceRepository(
+            http: http,
+            cache: cache,
+            receiptSource: GradesOfflineTestReceiptSource(receipt: fixture.receipt)
+        )
+
+        let result = try await repository.loadAttendance(
+            context: fixture.context,
+            filters: StudentAttendanceFilters(academicPeriodId: fixture.periodID)
+        )
+        let request = try #require(await http.capturedRequests().first)
+        let saved = await cache.savedSnapshot()
+
+        #expect(request.path == "student-portal/attendance")
+        #expect(request.queryItems.map(\.name) == ["academicYearId", "academicPeriodId"])
+        #expect(request.queryItems.map(\.value) == [fixture.yearID, fixture.periodID])
+        #expect(result.items.first?.note == "Synthetic note")
+        #expect(saved?.filters == fixture.filters)
+        #expect(saved?.grant.claims.modules.first?.module == OfflineAcademicModule.attendance.rawValue)
+        #expect(saved?.response.items.first?.note == nil)
+        #expect(saved?.response.items.first?.teacherName.isEmpty == true)
+        #expect(saved?.response.items.first?.attendanceDate == "2026-12-02")
+    }
+
+    @Test func attendanceRepositoryUsesOnlyMatchingCacheForTemporaryFailureAndBlocks403() async throws {
+        let fixture = try attendanceRepositoryFixture()
+        let transientHTTP = GradesOfflineTestHTTPClient(error: HTTPClientError.http(statusCode: 503, error: nil))
+        let transientCache = AttendanceOfflineTestCache(
+            cached: fixture.cachedAttendance,
+            expectedFilters: fixture.filters,
+            expectedHint: fixture.hint
+        )
+        let transientRepository = makeAttendanceRepository(
+            http: transientHTTP,
+            cache: transientCache,
+            receiptSource: NoOfflineGrantReceiptSource()
+        )
+        let cached = try await transientRepository.loadAttendance(
+            context: fixture.context,
+            filters: StudentAttendanceFilters(academicPeriodId: fixture.periodID)
+        )
+        #expect(cached.isOfflineSnapshot)
+        #expect(cached.items.first?.note == nil)
+        #expect(await transientCache.lastRead()?.filters == fixture.filters)
+
+        let forbiddenHTTP = GradesOfflineTestHTTPClient(error: HTTPClientError.http(statusCode: 403, error: nil))
+        let forbiddenCache = AttendanceOfflineTestCache(
+            cached: fixture.cachedAttendance,
+            expectedFilters: fixture.filters,
+            expectedHint: fixture.hint
+        )
+        let forbiddenRepository = makeAttendanceRepository(
+            http: forbiddenHTTP,
+            cache: forbiddenCache,
+            receiptSource: NoOfflineGrantReceiptSource()
+        )
+        do {
+            _ = try await forbiddenRepository.loadAttendance(
+                context: fixture.context,
+                filters: StudentAttendanceFilters(academicPeriodId: fixture.periodID)
+            )
+            Issue.record("A 403 response must never fall back to stored Attendance")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .institutionAccessDenied)
+        }
+        #expect(await forbiddenCache.authorizationFailures() == [403])
+        #expect(await forbiddenCache.readCount() == 0)
+    }
+
+    @Test func attendanceRepositoryNeverUsesSnapshotAfterRepeated401() async throws {
+        let fixture = try attendanceRepositoryFixture()
+        let http = ScriptedOfflineTestHTTPClient(failures: [
+            .http(statusCode: 401, error: nil),
+            .http(statusCode: 401, error: nil),
+        ])
+        let cache = AttendanceOfflineTestCache(
+            cached: fixture.cachedAttendance,
+            expectedFilters: fixture.filters,
+            expectedHint: fixture.hint
+        )
+        let repository = makeAttendanceRepository(http: http, cache: cache, receiptSource: NoOfflineGrantReceiptSource())
+
+        do {
+            _ = try await repository.loadAttendance(
+                context: fixture.context,
+                filters: StudentAttendanceFilters(academicPeriodId: fixture.periodID)
+            )
+            Issue.record("A repeated 401 must block Attendance cache fallback")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .unauthorized)
+        }
+        #expect(await http.capturedRequests().count == 2)
+        #expect(await cache.authorizationFailures() == [401])
+        #expect(await cache.readCount() == 0)
+    }
+
+    @Test func attendanceScopeSelectionFailsClosedForAmbiguousPeriods() throws {
+        let fixture = try attendanceRepositoryFixture()
+        let otherPeriodScope = try OfflineSnapshotScope(
+            userID: fixture.scope.userID,
+            sessionID: fixture.scope.sessionID,
+            deviceThumbprint: fixture.scope.deviceThumbprint,
+            institutionID: fixture.scope.institutionID,
+            role: fixture.scope.role,
+            studentID: fixture.scope.studentID,
+            contextRevision: fixture.scope.contextRevision,
+            module: .attendance,
+            filters: [
+                "academicYearId": fixture.yearID,
+                "academicPeriodId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+            ]
+        )
+
+        #expect(OfflineGrantScopeSelection.uniqueFilters(
+            from: [fixture.scope],
+            module: .attendance,
+            requestedFilters: [:],
+            matching: fixture.hint
+        ) == fixture.scope.filters)
+        #expect(OfflineGrantScopeSelection.uniqueFilters(
+            from: [fixture.scope, otherPeriodScope],
+            module: .attendance,
+            requestedFilters: [:],
+            matching: fixture.hint
+        ) == nil)
+        #expect(OfflineGrantScopeSelection.uniqueFilters(
+            from: [fixture.scope, otherPeriodScope],
+            module: .attendance,
+            requestedFilters: ["academicPeriodId": fixture.periodID],
+            matching: fixture.hint
+        ) == fixture.scope.filters)
+    }
+
+    @Test func attendanceRepositoryWillNotUsePeriodCacheForAdditionalFilters() async throws {
+        let fixture = try attendanceRepositoryFixture()
+        let http = GradesOfflineTestHTTPClient(error: HTTPClientError.http(statusCode: 503, error: nil))
+        let cache = AttendanceOfflineTestCache(
+            cached: fixture.cachedAttendance,
+            expectedFilters: fixture.filters,
+            expectedHint: fixture.hint
+        )
+        let repository = makeAttendanceRepository(http: http, cache: cache, receiptSource: NoOfflineGrantReceiptSource())
+
+        do {
+            _ = try await repository.loadAttendance(
+                context: fixture.context,
+                filters: StudentAttendanceFilters(academicPeriodId: fixture.periodID, status: "ABSENT")
+            )
+            Issue.record("A request with a status filter is not covered by the signed year-period grant")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .server)
+        }
+        #expect(await cache.readCount() == 0)
+    }
+
+    @Test func attendanceGrantSelectionRequiresOneExactSignedPeriodPartition() throws {
+        let yearID = "33333333-3333-4333-8333-333333333333"
+        let periodID = "44444444-4444-4444-8444-444444444444"
+        let hint = PortalContext(
+            profileID: "11111111-1111-4111-8111-111111111111",
+            schoolID: "22222222-2222-4222-8222-222222222222",
+            role: .student
+        )
+        func scope(year: String, period: String) throws -> OfflineSnapshotScope {
+            try OfflineSnapshotScope(
+                userID: hint.profileID,
+                sessionID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                deviceThumbprint: String(repeating: "A", count: 43),
+                institutionID: hint.schoolID,
+                role: hint.role.rawValue,
+                studentID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                contextRevision: String(repeating: "B", count: 43),
+                module: .attendance,
+                filters: ["academicYearId": year, "academicPeriodId": period]
+            )
+        }
+        let first = try scope(year: yearID, period: periodID)
+        let second = try scope(year: yearID, period: "cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+
+        #expect(OfflineGrantScopeSelection.uniqueFilters(
+            from: [first],
+            module: .attendance,
+            requestedFilters: ["academicPeriodId": periodID],
+            matching: hint
+        ) == first.filters)
+        #expect(OfflineGrantScopeSelection.uniqueFilters(
+            from: [first, second],
+            module: .attendance,
+            requestedFilters: [:],
+            matching: hint
+        ) == nil)
+        #expect(OfflineGrantScopeSelection.uniqueFilters(
+            from: [first, second],
+            module: .attendance,
+            requestedFilters: ["academicPeriodId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"],
+            matching: hint
+        ) == nil)
+    }
+
     @Test func gradesSnapshotPersistsOnlyTheApprovedAllowlist() throws {
         let response = try JSONDecoder().decode(ApiStudentGradesResponseDto.self, from: Data(#"""
         {
@@ -970,6 +1219,86 @@ private struct GradesRepositoryFixture {
     let cachedGrades: StudentGrades
 }
 
+private struct AttendanceRepositoryFixture {
+    let responseData: Data
+    let context: StudentDashboardContext
+    let hint: PortalContext
+    let yearID: String
+    let periodID: String
+    let filters: [String: String]
+    let receipt: OfflineGrantReceipt
+    let scope: OfflineSnapshotScope
+    let cachedAttendance: StudentAttendance
+}
+
+private func attendanceRepositoryFixture() throws -> AttendanceRepositoryFixture {
+    let userID = "11111111-1111-4111-8111-111111111111"
+    let schoolID = "22222222-2222-4222-8222-222222222222"
+    let yearID = "33333333-3333-4333-8333-333333333333"
+    let periodID = "44444444-4444-4444-8444-444444444444"
+    let hint = PortalContext(profileID: userID, schoolID: schoolID, role: .student)
+    let context = StudentDashboardContext(schoolId: schoolID, academicYearId: yearID, offlineSelectionHint: hint)
+    let filters = ["academicYearId": yearID, "academicPeriodId": periodID]
+    let responseData = Data(#"""
+    {
+      "enrollment":{"id":"55555555-5555-4555-8555-555555555555","academicYear":{"id":"33333333-3333-4333-8333-333333333333","name":"Synthetic School Year"},"classroom":{"id":"66666666-6666-4666-8666-666666666666","name":"Synthetic 9A","gradeLevel":"9"}},
+      "academicYear":{"id":"33333333-3333-4333-8333-333333333333","name":"Synthetic School Year"},
+      "periods":[{"id":"44444444-4444-4444-8444-444444444444","name":"Synthetic Attendance Period","startsOn":"2026-08-01T00:00:00Z","endsOn":"2026-12-20T23:59:59Z","isClosed":false}],
+      "items":[{"id":"77777777-7777-4777-8777-777777777777","attendanceDate":"2026-12-02T00:00:00Z","status":"ABSENT","note":"Synthetic note","teachingAssignment":{"id":"88888888-8888-4888-8888-888888888888","subject":{"id":"99999999-9999-4999-8999-999999999999","name":"Synthetic Mathematics","code":"MAT-9"},"teacher":{"user":{"firstName":"Synthetic","lastName":"Teacher"}}}}],
+      "summary":{"total":1,"present":0,"absent":1,"late":0,"justified":0,"attendancePercentage":0}
+    }
+    """#.utf8)
+    let signer = OfflineTestGrantSigner()
+    let thumbprint = OfflineGrantVerifier.thumbprint(for: signer.publicJWK)
+    let scope = try OfflineSnapshotScope(
+        userID: userID,
+        sessionID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        deviceThumbprint: thumbprint,
+        institutionID: schoolID,
+        role: MobileRole.student.rawValue,
+        studentID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        contextRevision: String(repeating: "A", count: 43),
+        module: .attendance,
+        filters: filters
+    )
+    let receipt = try signer.receipt(scope: scope, clock: MutableOfflineTestClock())
+    let cached = StudentAttendance(
+        hasActiveEnrollment: true,
+        academicYearName: nil,
+        periods: [StudentAcademicPeriod(id: periodID, name: "Synthetic Attendance Period", startsOn: "2026-08-01", endsOn: "2026-12-20", isClosed: false)],
+        items: [StudentAttendanceItem(id: "77777777-7777-4777-8777-777777777777", attendanceDate: "2026-12-02", status: "ABSENT", note: nil, subjectName: "Synthetic Mathematics", teacherName: "")],
+        summary: StudentAttendanceSummary(total: 1, present: 0, absent: 1, late: 0, justified: 0, attendancePercentage: 0),
+        isOfflineSnapshot: true,
+        offlineSnapshotUpdatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        offlineSnapshotIsFresh: true,
+        offlineSnapshotPeriodId: periodID
+    )
+    return AttendanceRepositoryFixture(
+        responseData: responseData,
+        context: context,
+        hint: hint,
+        yearID: yearID,
+        periodID: periodID,
+        filters: filters,
+        receipt: receipt,
+        scope: scope,
+        cachedAttendance: cached
+    )
+}
+
+private func makeAttendanceRepository(
+    http: any HTTPClient,
+    cache: any StudentAttendanceOfflineCache,
+    receiptSource: any OfflineGrantReceiptSource
+) -> StudentDashboardRemoteRepository {
+    StudentDashboardRemoteRepository(
+        httpClient: http,
+        authenticationRepository: GradesRepositoryTestAuthentication(),
+        offlineGrantSource: receiptSource,
+        attendanceOfflineCache: cache
+    )
+}
+
 private func gradesRepositoryFixture() throws -> GradesRepositoryFixture {
     let userID = "11111111-1111-4111-8111-111111111111"
     let schoolID = "22222222-2222-4222-8222-222222222222"
@@ -1065,6 +1394,27 @@ private actor GradesOfflineTestHTTPClient: HTTPClient {
     func capturedRequests() -> [APIRequest] { requests }
 }
 
+private actor ScriptedOfflineTestHTTPClient: HTTPClient {
+    private var failures: [HTTPClientError]
+    private var requests: [APIRequest] = []
+
+    init(failures: [HTTPClientError]) { self.failures = failures }
+
+    func send<Response: Decodable & Sendable>(_ request: APIRequest, as type: Response.Type) async throws -> Response {
+        requests.append(request)
+        guard !failures.isEmpty else { throw HTTPClientError.invalidResponse }
+        throw failures.removeFirst()
+    }
+
+    func send(_ request: APIRequest) async throws {
+        requests.append(request)
+        guard !failures.isEmpty else { throw HTTPClientError.invalidResponse }
+        throw failures.removeFirst()
+    }
+
+    func capturedRequests() -> [APIRequest] { requests }
+}
+
 private actor GradesOfflineTestCache: StudentGradesOfflineCache {
     private let cached: StudentGrades?
     private let expectedFilters: [String: String]?
@@ -1121,6 +1471,67 @@ private actor GradesOfflineTestCache: StudentGradesOfflineCache {
     }
 
     func savedSnapshot() -> (response: StudentGrades, filters: [String: String], grant: OfflineGrantReceipt, hint: PortalContext)? { saved }
+    func lastRead() -> (filters: [String: String], hint: PortalContext)? { latestRead }
+    func readCount() -> Int { reads }
+    func authorizationFailures() -> [Int] { failures }
+}
+
+private actor AttendanceOfflineTestCache: StudentAttendanceOfflineCache {
+    private let cached: StudentAttendance?
+    private let expectedFilters: [String: String]?
+    private let expectedHint: PortalContext?
+    private let offlineSession: Bool
+    private var reads = 0
+    private var failures: [Int] = []
+    private var saved: (response: StudentAttendance, filters: [String: String], grant: OfflineGrantReceipt, hint: PortalContext)?
+    private var latestRead: (filters: [String: String], hint: PortalContext)?
+
+    init(
+        cached: StudentAttendance? = nil,
+        expectedFilters: [String: String]? = nil,
+        expectedHint: PortalContext? = nil,
+        offlineSession: Bool = false
+    ) {
+        self.cached = cached
+        self.expectedFilters = expectedFilters
+        self.expectedHint = expectedHint
+        self.offlineSession = offlineSession
+    }
+
+    func isOfflineSession() async -> Bool { offlineSession }
+
+    func read(filters: [String: String], matching hint: PortalContext) async -> StudentAttendance? {
+        reads += 1
+        latestRead = (filters, hint)
+        guard filters == expectedFilters, hint == expectedHint else { return nil }
+        return cached
+    }
+
+    func onlineResponseSucceeded(matching hint: PortalContext) async {}
+
+    func save(response: ApiStudentAttendanceResponseDto, filters: [String: String], grant: OfflineGrantReceipt, matching hint: PortalContext) async {
+        guard grant.claims.sub == hint.profileID,
+              grant.claims.schoolId == hint.schoolID,
+              grant.claims.role == hint.role.rawValue,
+              grant.claims.modules.contains(where: {
+                  $0.module == OfflineAcademicModule.attendance.rawValue
+                      && $0.methods == ["GET"] && $0.filters == filters
+              }),
+              let payload = try? OfflineAttendanceCodec.encode(response, filters: filters),
+              let safeResponse = try? OfflineAttendanceCodec.decode(
+                  payload,
+                  downloadedAt: Date(),
+                  isFresh: true,
+                  academicPeriodId: filters["academicPeriodId"] ?? ""
+              ) else { return }
+        saved = (safeResponse, filters, grant, hint)
+    }
+
+    func handleAuthorizationFailure(statusCode: Int, filters: [String: String], matching hint: PortalContext) async {
+        failures.append(statusCode)
+    }
+
+    func savedSnapshot() -> (response: StudentAttendance, filters: [String: String], grant: OfflineGrantReceipt, hint: PortalContext)? { saved }
     func lastRead() -> (filters: [String: String], hint: PortalContext)? { latestRead }
     func readCount() -> Int { reads }
     func authorizationFailures() -> [Int] { failures }

@@ -18,13 +18,25 @@ actor UITestOfflineGrantReceiptSource: OfflineGrantReceiptSource {
         let filterKey: String
     }
 
-    private let signingKey = P256.Signing.PrivateKey()
+    private let signingKey: P256.Signing.PrivateKey
     private let keyID = "ios-offline-ui-test-v1"
     private let keyVault: any OfflineKeyVault
     private var receipts: [ReceiptKey: OfflineGrantReceipt] = [:]
 
-    init(keyVault: any OfflineKeyVault = KeychainOfflineKeyVault()) {
+    init(contextSuiteName: String, keyVault: any OfflineKeyVault = KeychainOfflineKeyVault()) {
+        signingKey = Self.syntheticSigningKey(contextSuiteName: contextSuiteName)
         self.keyVault = keyVault
+    }
+
+    private static func syntheticSigningKey(contextSuiteName: String) -> P256.Signing.PrivateKey {
+        var counter: UInt64 = 0
+        while true {
+            var seed = Data("lumino-ui-test-offline-grant|\(contextSuiteName)|".utf8)
+            seed.append(contentsOf: withUnsafeBytes(of: counter.bigEndian, Array.init))
+            let candidate = Data(SHA256.hash(data: seed))
+            if let key = try? P256.Signing.PrivateKey(rawRepresentation: candidate) { return key }
+            counter &+= 1
+        }
     }
 
     func receipt(
@@ -33,7 +45,7 @@ actor UITestOfflineGrantReceiptSource: OfflineGrantReceiptSource {
         matching hint: PortalContext
     ) async -> OfflineGrantReceipt? {
         guard hint.role == .student,
-              module == .subjects || module == .schedule || module == .grades else { return nil }
+              module == .subjects || module == .schedule || module == .grades || module == .attendance else { return nil }
         do {
             let scope = try await makeScope(module: module, filters: filters, hint: hint)
             let receiptKey = ReceiptKey(module: module, context: hint, filterKey: Self.canonicalFilterKey(filters))
