@@ -515,6 +515,7 @@ struct StudentSubjectsView: View {
             }
         }
         .background(LuminoColors.canvas(for: colorScheme))
+        .safeAreaInset(edge: .top, spacing: 0) { OfflineSnapshotStatusBanner() }
         .task(id: selectedAssignmentId) {
             guard let selectedAssignmentId else { return }
             await viewModel.loadSubjectDetail(context: context, assignmentId: selectedAssignmentId)
@@ -540,8 +541,10 @@ struct StudentSubjectsView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(subject.name).font(.headline).foregroundStyle(LuminoColors.primaryText(for: colorScheme))
-                            Text("\(subject.teacherFirstName) \(subject.teacherLastName)")
-                                .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                            if !subject.teacherFirstName.isEmpty || !subject.teacherLastName.isEmpty {
+                                Text("\(subject.teacherFirstName) \(subject.teacherLastName)")
+                                    .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                            }
                             Text("\(subject.classroomName) · \(subject.academicYearName)")
                                 .font(.caption).foregroundStyle(LuminoColors.mutedText(for: colorScheme))
                         }
@@ -793,6 +796,7 @@ struct StudentScheduleView: View {
             }
         }
         .background(LuminoColors.canvas(for: colorScheme))
+        .safeAreaInset(edge: .top, spacing: 0) { OfflineSnapshotStatusBanner() }
         .task(id: context.schoolId) { await viewModel.loadSchedule(context: context) }
         .accessibilityIdentifier("studentSchedule")
     }
@@ -830,8 +834,10 @@ struct StudentScheduleView: View {
                                 Text("\(StudentDashboardFormatting.timeOrDateTime(entry.startsAt, locale: locale, includeDate: false)) – \(StudentDashboardFormatting.timeOrDateTime(entry.endsAt, locale: locale, includeDate: false))")
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
                                 Text(entry.subjectName).font(.headline).fixedSize(horizontal: false, vertical: true)
-                                Text("\(entry.teacherFirstName) \(entry.teacherLastName)")
-                                    .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                                if !entry.teacherFirstName.isEmpty || !entry.teacherLastName.isEmpty {
+                                    Text("\(entry.teacherFirstName) \(entry.teacherLastName)")
+                                        .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                                }
                                 if let room = entry.room, !room.isEmpty {
                                     Label(room, systemImage: "mappin.and.ellipse")
                                         .font(.caption).foregroundStyle(LuminoColors.mutedText(for: colorScheme))
@@ -854,6 +860,52 @@ struct StudentScheduleView: View {
     private static var currentISOWeekday: Int {
         let weekday = Calendar.current.component(.weekday, from: .now)
         return weekday == 1 ? 7 : weekday - 1
+    }
+}
+
+private struct OfflineSnapshotStatusBanner: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if OfflinePersistenceRuntime.isOfflineSession {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Consulta sin conexión", systemImage: "checkmark.icloud")
+                    .labelStyle(.titleAndIcon)
+                if let validatedAt = OfflinePersistenceRuntime.offlineAuthorizationValidatedAt {
+                    HStack(spacing: 4) {
+                        Text("Acceso validado")
+                        Text(validatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
+                    }
+                }
+                if let isFresh = OfflinePersistenceRuntime.lastSnapshotReadIsFresh {
+                    Text(isFresh ? "Información actualizada" : "Información desactualizada")
+                }
+                if let updatedAt = OfflinePersistenceRuntime.lastSnapshotReadAt {
+                    HStack(spacing: 4) {
+                        Text("Última actualización")
+                        Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
+                    }
+                }
+#if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
+                    Button("Reanudar conexión de prueba") {
+                        Task { @MainActor in
+                            await OfflinePersistenceRuntime.connectivityRestored()
+                            NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
+                        }
+                    }
+                }
+#endif
+            }
+            .font(.caption)
+            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(LuminoColors.surface(for: colorScheme))
+            .accessibilityIdentifier("offlineSnapshotStatus")
+        }
     }
 }
 

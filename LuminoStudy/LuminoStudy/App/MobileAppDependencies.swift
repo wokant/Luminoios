@@ -6,6 +6,7 @@ enum MobileAppDependencies {
     static func makeAuthenticationRepository(
         configuration: APIConfiguration? = nil,
         tokenStore: any RefreshTokenStore = KeychainRefreshTokenStore(),
+        pendingLogoutStore: any PendingMobileLogoutStore = KeychainPendingMobileLogoutStore(),
         session: URLSession? = nil
     ) throws -> any AuthenticationRepository {
         let resolvedConfiguration = try configuration ?? APIConfiguration.load()
@@ -14,11 +15,14 @@ enum MobileAppDependencies {
         let coordinator = SessionCoordinator(
             service: service,
             tokenStore: tokenStore,
-            pendingLogoutStore: KeychainPendingMobileLogoutStore()
+            pendingLogoutStore: pendingLogoutStore
         )
         let monitor = PendingMobileLogoutConnectivityMonitor {
             Task { await coordinator.retryPendingMobileLogouts() }
-            Task { @MainActor in await OfflinePersistenceRuntime.connectivityRestored() }
+            Task { @MainActor in
+                await OfflinePersistenceRuntime.connectivityRestored()
+                NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
+            }
         }
         pendingLogoutConnectivityMonitor = monitor
         monitor.start()
@@ -29,13 +33,15 @@ enum MobileAppDependencies {
     static func makeStudentDashboardRepository(
         authenticationRepository: any AuthenticationRepository,
         configuration: APIConfiguration? = nil,
-        session: URLSession? = nil
+        session: URLSession? = nil,
+        offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource()
     ) throws -> any StudentDashboardRepository {
         let resolvedConfiguration = try configuration ?? APIConfiguration.load()
         let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
         return StudentDashboardRemoteRepository(
             httpClient: httpClient,
-            authenticationRepository: authenticationRepository
+            authenticationRepository: authenticationRepository,
+            offlineGrantSource: offlineGrantSource
         )
     }
 }

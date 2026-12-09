@@ -19,7 +19,7 @@ struct PortalShellView: View {
 
     var body: some View {
         Group {
-            if let context, institution != nil {
+            if let context, institution != nil || router.isOfflinePortal {
                 TabView(selection: $selectedTab) {
                     ForEach(tabs(for: context.role), id: \.title) { tab in
                         PortalTabNavigationStack(
@@ -36,7 +36,9 @@ struct PortalShellView: View {
                 }
                 .tint(LuminoColors.academicInteraction)
                 .onAppear {
-                    if selectedTab.isEmpty { selectedTab = tabs(for: context.role).first?.title ?? "" }
+                    if selectedTab.isEmpty {
+                        selectedTab = router.isOfflinePortal ? "Asignaturas" : (tabs(for: context.role).first?.title ?? "")
+                    }
                 }
             } else {
                 ContentUnavailableView(
@@ -50,8 +52,30 @@ struct PortalShellView: View {
         .id(router.contextGeneration)
         .accessibilityIdentifier("portalShell-\(context?.role.rawValue ?? "none")")
         .onChange(of: router.contextGeneration) {
-            selectedTab = context.flatMap { tabs(for: $0.role).first?.title } ?? ""
+            selectedTab = router.isOfflinePortal
+                ? "Asignaturas"
+                : (context.flatMap { tabs(for: $0.role).first?.title } ?? "")
             studentDashboardViewModel.clear()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineConnectivityRestored)) { _ in
+            Task {
+                guard await router.revalidateOfflineSessionAfterConnectivity(),
+                      let context = router.activeContext,
+                      context.role == .student else { return }
+
+                let dashboardContext = StudentDashboardContext(
+                    schoolId: context.schoolID,
+                    offlineSelectionHint: context
+                )
+                switch selectedTab {
+                case "Asignaturas":
+                    await studentDashboardViewModel.loadSubjects(context: dashboardContext)
+                case "Horario":
+                    await studentDashboardViewModel.loadSchedule(context: dashboardContext)
+                default:
+                    break
+                }
+            }
         }
         .onChange(of: studentDashboardViewModel.sessionExpired) { _, expired in
             guard expired else { return }
@@ -75,7 +99,7 @@ struct PortalShellView: View {
                 return
             }
             await studentDashboardViewModel.load(
-                context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
             )
         }
     }
@@ -188,18 +212,18 @@ private struct PortalTabNavigationStack: View {
                 if role == .student, tab.title == "Inicio", let context = router.activeContext {
                     StudentDashboardView(
                         viewModel: studentDashboardViewModel,
-                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil),
+                        context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context),
                         contextGeneration: contextGeneration
                     )
                 } else if role == .student, tab.title == "Asignaturas", let context = router.activeContext {
                     StudentSubjectsView(
                         viewModel: studentDashboardViewModel,
-                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                        context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
                     )
                 } else if role == .student, tab.title == "Horario", let context = router.activeContext {
                     StudentScheduleView(
                         viewModel: studentDashboardViewModel,
-                        context: StudentDashboardContext(schoolId: context.schoolID, academicYearId: nil)
+                        context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
                     )
                 } else if tab.title == "Más" {
                     moreDestinations
@@ -223,6 +247,7 @@ private struct PortalTabNavigationStack: View {
     private var contextToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                if !router.isOfflinePortal {
                 Section("Contexto") {
                     Button("Cambiar institución", systemImage: "building.2") {
                         router.showInstitutionSelection()
@@ -233,16 +258,19 @@ private struct PortalTabNavigationStack: View {
                     }
                     .tint(LuminoColors.secondaryActionText(for: colorScheme))
                 }
+                }
                 Section("Sesión") {
                     Button("Cerrar sesión", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         router.logout()
                     }
                     .tint(LuminoColors.destructiveActionText(for: colorScheme))
-                    Button("Cerrar todas las sesiones", systemImage: "rectangle.stack.badge.person.crop", role: .destructive) {
-                        onRequestLogoutAll()
+                    if !router.isOfflinePortal {
+                        Button("Cerrar todas las sesiones", systemImage: "rectangle.stack.badge.person.crop", role: .destructive) {
+                            onRequestLogoutAll()
+                        }
+                        .tint(LuminoColors.destructiveActionText(for: colorScheme))
+                        .accessibilityIdentifier("logoutAllButton")
                     }
-                    .tint(LuminoColors.destructiveActionText(for: colorScheme))
-                    .accessibilityIdentifier("logoutAllButton")
                 }
             } label: {
                 Image(systemName: "person.crop.circle")

@@ -1,12 +1,21 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
 import { createServer, request } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { basename, delimiter, dirname, join, relative, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const runId = randomUUID().replaceAll('-', '');
+const wireFormatOnly = process.argv.includes('--wire-format-only');
+const diagnoseBackendOnly = wireFormatOnly || process.argv.includes('--diagnose-backend-only');
+const offlineColdStartScenario = process.argv.includes('--offline-cold-start');
+const offlineConnectivityRecoveryScenario = process.argv.includes('--offline-connectivity-recovery');
+const physicalOfflineConnectivityScenario = process.argv.includes('--offline-physical-connectivity');
+const suppliedRunId = process.env.LUMINO_LS07_RUN_ID;
+const runId = suppliedRunId ?? randomUUID().replaceAll('-', '');
+if (!/^[a-f0-9]{32}$/.test(runId)) throw new Error('Run ID must be 32 lowercase hexadecimal characters.');
 const iosRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const candidateRoot = resolve(iosRoot, '..');
 const backendRoot = '/Users/leomendez/Documents/Wokant/LuminoWeb/backend';
@@ -19,18 +28,32 @@ const fixtureScript = join(iosRoot, 'scripts/test-support/ls-sp01-07-schedule-fi
 const backendEntrypoint = join(iosRoot, 'scripts/test-support/ls-sp01-07-backend-entrypoint.ts');
 const xcodeProject = join(iosRoot, 'LuminoStudy.xcodeproj');
 const sharedScheme = join(xcodeProject, 'xcshareddata/xcschemes/LuminoStudy.xcscheme');
-const deviceId = '968274C2-91EC-461B-94BD-5837A9F77CE1';
+const deviceId = physicalOfflineConnectivityScenario ? '00008140-001C492C019B801C' : '968274C2-91EC-461B-94BD-5837A9F77CE1';
+const physicalBridgeInterface = 'en0';
+let physicalBridgeAddress = null;
+let physicalBridgeSubnet = null;
+let physicalBridgePeer = null;
 const retryEmptyScenario = process.argv.includes('--retry-empty');
-const selector = retryEmptyScenario
+const selector = offlineColdStartScenario
+  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+  : physicalOfflineConnectivityScenario
+  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+  : offlineConnectivityRecoveryScenario
+  ? 'LuminoStudyUITests/LuminoStudyUITests/testSubjectsScheduleRefreshAfterRealSimulatorWiFiRecovery'
+  : retryEmptyScenario
   ? 'LuminoStudyUITests/LuminoStudyUITests/testScheduleInterfaceMatrixAndLiveRetryToEmptyState'
   : 'LuminoStudyUITests/LuminoStudyUITests/testLiveStudentScheduleScreenUsesRealMobileSessionAndCapturesEvidence';
-const evidenceBase = '/Users/leomendez/Documents/Wokant/MD/LuminoStudy/QA-Evidence/Sprint01/iOS/LS-SP01-07';
+const evidenceBase = wireFormatOnly || offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario
+  ? '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-05'
+  : '/Users/leomendez/Documents/Wokant/MD/LuminoStudy/QA-Evidence/Sprint01/iOS/LS-SP01-07';
 const evidence = join(evidenceBase, runId);
 const derivedData = join(evidence, 'DerivedData');
 const xcresult = join(evidence, 'schedule-ui-tests.xcresult');
 const attachments = join(evidence, 'attachments');
 const backendReadyFile = join(evidence, 'backend-loopback-ready.json');
 const backendDiagnosticFile = join(evidence, 'backend-bootstrap-diagnostic.json');
+const bridgeTempParent = '/private/tmp';
+const approvedBridgeOpenSSLPath = '/opt/homebrew/bin/openssl';
 const image = 'postgres:16-alpine';
 const containerName = `lumino-ls07-ios-${runId.slice(0, 16)}`;
 const database = `lumino_ls07_${runId.slice(0, 16)}`;
@@ -40,8 +63,8 @@ const excludedPorts = new Set([3213, 3214, 3215]);
 const labels = { 'com.lumino.ls07.run': runId, 'com.lumino.ls07.database': database };
 const startedAt = new Date().toISOString();
 const preflightOnly = process.argv.includes('--preflight-only');
-const diagnoseBackendOnly = process.argv.includes('--diagnose-backend-only');
 const events = [];
+const bridgeTransportEvents = [];
 let containerId = '';
 let dbPort = 0;
 let apiPort = 0;
@@ -62,6 +85,18 @@ let terminalStatePersisted = false;
 let isolatedDependency = null;
 let xctestrunTempFile = null;
 let injectedScheduleFailure = false;
+let proxyAvailable = true;
+let bridgeSecret = null;
+let bridgeCaBase64 = null;
+let bridgeTempDirectory = null;
+let bridgeKeyPath = null;
+let bridgeCertificatePath = null;
+let bridgeCaPath = null;
+let bridgeExtensionPath = null;
+let bridgeCleanup = 'NOT_CREATED';
+let bridgeTlsStep = 'NOT_STARTED';
+let bridgeOpenSSLBinary = null;
+const physicalDeviceChecks = [];
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const fileSha = (path) => sha(readFileSync(path));
@@ -75,8 +110,16 @@ function privateWrite(path, contents) {
 }
 function redact(value) {
   let result = String(value ?? '');
-  for (const secret of [dbPassword, jwtSecret, fixture?.email, fixture?.password].filter(Boolean)) result = result.split(secret).join('[SYNTHETIC SECRET REDACTED]');
-  return result.replace(/\bLUMINO_MOBILE_TEST_PASSWORD\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_PASSWORD=[REDACTED]')
+  for (const secret of [dbPassword, jwtSecret, fixture?.email, fixture?.password, bridgeSecret, bridgeCaBase64].filter(Boolean)) result = result.split(secret).join('[SYNTHETIC SECRET REDACTED]');
+  if (physicalOfflineConnectivityScenario) {
+    result = result.split(deviceId).join('[DEVICE IDENTIFIER REDACTED]')
+      .replace(/https?:\/\/(?:\d{1,3}\.){3}\d{1,3}:\d+/gi, '[PRIVATE TEST BRIDGE]');
+    if (physicalBridgeAddress) result = result.split(physicalBridgeAddress).join('[PRIVATE BRIDGE ADDRESS REDACTED]');
+    if (physicalBridgePeer) result = result.split(physicalBridgePeer).join('[DEVICE ADDRESS REDACTED]');
+  }
+  result = result.replace(/https:\/\/\[[0-9a-f:]+\]:\d+/gi, '[EPHEMERAL HTTPS BRIDGE]');
+  return result.replace(/^.*Type\s+'[^']*'\s+into.*(?:loginEmailField|loginPasswordField).*$/gim, '[LOGIN INPUT ACTION REDACTED]')
+    .replace(/\bLUMINO_MOBILE_TEST_PASSWORD\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_PASSWORD=[REDACTED]')
     .replace(/\bLUMINO_MOBILE_TEST_EMAIL\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_EMAIL=[REDACTED]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[JWT REDACTED]')
@@ -155,7 +198,24 @@ function persistBackendFailure() {
 }
 function command(name, args, options = {}) {
   const result = spawnSync(name, args, { cwd: options.cwd, env: options.env, encoding: 'utf8', timeout: options.timeout ?? 120_000, maxBuffer: 16 * 1024 * 1024 });
-  if (result.error || (options.check !== false && result.status !== 0)) throw new Error(`${name} failed (exit ${result.status ?? result.error?.code ?? 'unknown'}).`);
+  if (result.error || (options.check !== false && result.status !== 0)) {
+    const exit = result.status ?? result.error?.code ?? 'unknown';
+    if (name === 'openssl' || name === bridgeOpenSSLBinary) {
+      const safeArguments = args.map((value) => {
+        const argument = String(value);
+        if (physicalBridgeAddress && argument.includes(physicalBridgeAddress)) return argument.replaceAll(physicalBridgeAddress, '[PRIVATE ADDRESS]');
+        if (bridgeTempDirectory && argument.startsWith(bridgeTempDirectory)) return `[TEMPORARY TLS FILE]/${basename(argument)}`;
+        if (/^0x[a-f0-9]+$/i.test(argument)) return '[EPHEMERAL SERIAL]';
+        return argument;
+      });
+      const detail = redact(result.stderr ?? result.error?.message ?? '')
+        .replace(/\b(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g, '[PRIVATE ADDRESS]')
+        .replace(/\/private\/tmp\/lumino-sp02-05-bridge-[^/\s]+/g, '[TEMPORARY TLS MATERIAL]')
+        .trim().slice(0, 400);
+      throw new Error(`openssl failed at ${bridgeTlsStep} (exit ${exit}); args=${safeArguments.join(' ')}${detail ? `; diagnostic=${detail}` : '.'}`);
+    }
+    throw new Error(`${name} failed (exit ${exit}).`);
+  }
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', signal: result.signal ?? null };
 }
 function safeEnv(extra = {}) {
@@ -164,15 +224,97 @@ function safeEnv(extra = {}) {
   env.PATH = [dirname(process.execPath), ...(env.PATH ?? '').split(delimiter).filter((entry) => entry && entry !== dirname(process.execPath))].join(delimiter);
   return { ...env, ...extra };
 }
+function explicitDeviceLockState(value) {
+  const states = new Set();
+  const visit = (item) => {
+    if (!item || typeof item !== 'object') return;
+    for (const [key, entry] of Object.entries(item)) {
+      const name = key.toLowerCase().replace(/[^a-z]/g, '');
+      if (name === 'islocked' && typeof entry === 'boolean') states.add(entry ? 'LOCKED' : 'UNLOCKED');
+      else if (name === 'isunlocked' && typeof entry === 'boolean') states.add(entry ? 'UNLOCKED' : 'LOCKED');
+      else if (['lockstate', 'devicelockstate', 'deviceislocked'].includes(name) && typeof entry === 'string') {
+        const normalized = entry.trim().toLowerCase();
+        if (normalized === 'locked') states.add('LOCKED');
+        else if (normalized === 'unlocked') states.add('UNLOCKED');
+      }
+      visit(entry);
+    }
+  };
+  visit(value);
+  return states.size === 1 ? [...states][0] : 'UNKNOWN';
+}
+function verifyPhysicalDeviceReadiness(phase) {
+  if (!physicalOfflineConnectivityScenario) return null;
+  let xcodeDevice = null;
+  let lockState = 'UNKNOWN';
+  let devicectlQuerySucceeded = false;
+  try {
+    const listing = JSON.parse(command('xcrun', ['xcdevice', 'list'], { timeout: 20_000 }).stdout);
+    xcodeDevice = Array.isArray(listing) ? listing.find((device) => device.identifier === deviceId) ?? null : null;
+    const details = command('xcrun', ['devicectl', 'device', 'info', 'lockState', '--device', deviceId, '--timeout', '10', '--json-output', '-'], { check: false, timeout: 15_000 });
+    if (details.status === 0) {
+      try {
+        lockState = explicitDeviceLockState(JSON.parse(details.stdout));
+        devicectlQuerySucceeded = true;
+      } catch {
+        lockState = 'UNKNOWN';
+      }
+    }
+  } catch {
+    xcodeDevice = null;
+  }
+  const xcodeAvailable = xcodeDevice?.available === true && xcodeDevice?.simulator === false
+    && xcodeDevice?.platform === 'com.apple.platform.iphoneos';
+  const ownerConfirmedUnlocked = process.env.LUMINO_PHYSICAL_DEVICE_OWNER_CONFIRMED_UNLOCKED === '1';
+  const permitted = xcodeAvailable && lockState !== 'LOCKED'
+    && (lockState === 'UNLOCKED' || ownerConfirmedUnlocked);
+  const check = {
+    phase,
+    checkedAt: new Date().toISOString(),
+    xcodeDeviceListed: xcodeDevice !== null,
+    xcodeAvailable,
+    physicalIPhone: xcodeDevice?.simulator === false && xcodeDevice?.platform === 'com.apple.platform.iphoneos',
+    lockState,
+    devicectlQuerySucceeded,
+    ownerConfirmedUnlocked,
+    permitted,
+  };
+  physicalDeviceChecks.push(check);
+  if (existsSync(evidence)) json('device-lock-preflight.json', { runId, checks: physicalDeviceChecks });
+  if (!xcodeAvailable) throw new Error(`The authorized physical iPhone is not currently available to Xcode at ${phase}; no backend, database, or bridge will start.`);
+  if (lockState === 'LOCKED') throw new Error(`Xcode reports the authorized iPhone is locked at ${phase}; unlock it manually. Automatic unlocking is not attempted.`);
+  if (lockState === 'UNKNOWN' && !ownerConfirmedUnlocked) throw new Error(`Xcode does not expose the iPhone lock state at ${phase}; unlock it and confirm to the Owner before continuing. No backend, database, or bridge will start.`);
+  return check;
+}
 function git(args) { return command('git', args, { cwd: candidateRoot }).stdout.trim(); }
 function candidateState() {
   const status = command('git', ['status', '--porcelain=v1', '--untracked-files=all'], { cwd: candidateRoot }).stdout.replace(/\r?\n$/, '');
   const allowed = new Set([
     'LuminoStudy/LuminoStudyUITests/LuminoStudyUITests.swift',
     'LuminoStudy/scripts/run-ls-sp01-07-ios-schedule.mjs',
+    'LuminoStudy/LuminoStudy/Networking/HTTP/HTTPClient.swift',
     'LuminoStudy/scripts/test-support/ls-sp01-07-schedule-fixture.mjs',
     'LuminoStudy/scripts/test-support/ls-sp01-07-backend-entrypoint.ts',
     'LuminoStudy/LuminoStudy.xcodeproj/xcshareddata/xcschemes/LuminoStudy.xcscheme',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/EncryptedOfflineSnapshotStore.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceFactory.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceRuntime.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineSubjectsScheduleCodec.swift',
+    'LuminoStudy/LuminoStudy/Domain/OfflinePersistence/OfflinePersistenceTypes.swift',
+    'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
+    'LuminoStudy/LuminoStudy/Data/Authentication/PortalContextPreferenceStore.swift',
+    'LuminoStudy/LuminoStudy/Domain/StudentDashboard/StudentDashboard.swift',
+    'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardRemoteRepository.swift',
+    'LuminoStudy/LuminoStudy/Features/Navigation/AppRouter.swift',
+    'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginViewModel.swift',
+    'LuminoStudy/LuminoStudy/ContentView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardViewModel.swift',
+    'LuminoStudy/LuminoStudy/App/MobileAppDependencies.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/Localization/Localizable.xcstrings',
   ]);
   const paths = status.split('\n').filter(Boolean).map((line) => line.slice(3));
   const unexpected = paths.filter((path) => !allowed.has(path));
@@ -235,6 +377,95 @@ async function freePort() {
     } catch { server.close(); }
   }
   throw new Error('No run-owned loopback port was available.');
+}
+function ipv4ToInteger(address) {
+  const octets = address.split('.').map(Number);
+  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return null;
+  return (((octets[0] << 24) >>> 0) + (octets[1] << 16) + (octets[2] << 8) + octets[3]) >>> 0;
+}
+function isPrivateIPv4(address) {
+  const octets = address.split('.').map(Number);
+  return octets.length === 4 && (octets[0] === 10
+    || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
+    || (octets[0] === 192 && octets[1] === 168));
+}
+function verifyPrivateWiFiInterface() {
+  const hardwarePorts = command('networksetup', ['-listallhardwareports']).stdout;
+  const isWiFiDevice = hardwarePorts.split(/\r?\n\r?\n/).some((block) =>
+    /Hardware Port:\s*Wi-Fi/i.test(block) && new RegExp(`\\bDevice:\\s*${physicalBridgeInterface}\\b`).test(block));
+  if (!isWiFiDevice) throw new Error('The configured interface is not the active Wi-Fi hardware port; no listener was opened.');
+  const interfaceOutput = command('ifconfig', [physicalBridgeInterface]).stdout;
+  const address = interfaceOutput.match(/inet\s+((?:\d{1,3}\.){3}\d{1,3})\s+netmask\s+(0x[0-9a-f]+)/i);
+  const active = /\bstatus:\s+active\b/i.test(interfaceOutput);
+  if (!address || !active || !isPrivateIPv4(address[1])) throw new Error('The expected active private Wi-Fi interface is unavailable; no listener was opened.');
+  const hostInteger = ipv4ToInteger(address[1]);
+  const maskInteger = Number.parseInt(address[2].slice(2), 16) >>> 0;
+  const invertedMask = (~maskInteger) >>> 0;
+  if (hostInteger === null || maskInteger === 0 || ((invertedMask & ((invertedMask + 1) >>> 0)) >>> 0) !== 0) {
+    throw new Error('The private Wi-Fi netmask is invalid or non-contiguous; no listener was opened.');
+  }
+  const prefix = maskInteger.toString(2).replace(/0/g, '').length;
+  physicalBridgeAddress = address[1];
+  physicalBridgeSubnet = { network: (hostInteger & maskInteger) >>> 0, mask: maskInteger, prefix };
+  return { interface: physicalBridgeInterface, privateAddressVerified: true, subnetVerified: true };
+}
+function peerIsInPrivateSubnet(address) {
+  const peerInteger = ipv4ToInteger(address);
+  return peerInteger !== null && physicalBridgeSubnet !== null
+    && ((peerInteger & physicalBridgeSubnet.mask) >>> 0) === physicalBridgeSubnet.network;
+}
+function createPhysicalBridgeTLS() {
+  if (!physicalOfflineConnectivityScenario) throw new Error('TLS bridge is restricted to the physical connectivity scenario.');
+  verifyPrivateWiFiInterface();
+  const canonicalParent = realpathSync(bridgeTempParent);
+  if (canonicalParent !== bridgeTempParent) throw new Error('The private temporary parent failed its realpath guard.');
+  bridgeTempDirectory = mkdtempSync(join(bridgeTempParent, `lumino-sp02-05-bridge-${runId}-`));
+  chmodSync(bridgeTempDirectory, 0o700);
+  verifyOwnedDirectory(bridgeTempDirectory);
+  if ((lstatSync(bridgeTempDirectory).mode & 0o777) !== 0o700) throw new Error('The bridge certificate directory must be mode 0700.');
+  bridgeKeyPath = join(bridgeTempDirectory, 'server.key');
+  bridgeCertificatePath = join(bridgeTempDirectory, 'server.crt');
+  bridgeCaPath = join(bridgeTempDirectory, 'ca.crt');
+  bridgeExtensionPath = join(bridgeTempDirectory, 'server.ext');
+  const caKeyPath = join(bridgeTempDirectory, 'ca.key');
+  const csrPath = join(bridgeTempDirectory, 'server.csr');
+  const serial = `0x${randomBytes(16).toString('hex')}`;
+  bridgeTlsStep = 'CA_KEY_GENERATION';
+  command(bridgeOpenSSLBinary, ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', caKeyPath]);
+  bridgeTlsStep = 'CA_CERTIFICATE_GENERATION';
+  command(bridgeOpenSSLBinary, ['req', '-new', '-x509', '-key', caKeyPath, '-sha256', '-days', '1', '-out', bridgeCaPath,
+    '-subj', '/CN=Lumino ephemeral UI test CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
+  bridgeTlsStep = 'SERVER_KEY_GENERATION';
+  command(bridgeOpenSSLBinary, ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', bridgeKeyPath]);
+  bridgeTlsStep = 'SERVER_CSR_GENERATION';
+  command(bridgeOpenSSLBinary, ['req', '-new', '-key', bridgeKeyPath, '-out', csrPath, '-subj', `/CN=${physicalBridgeAddress}`]);
+  writeFileSync(bridgeExtensionPath, `basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:${physicalBridgeAddress}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+  chmodSync(bridgeExtensionPath, 0o600);
+  bridgeTlsStep = 'SERVER_CERTIFICATE_SIGNING';
+  command(bridgeOpenSSLBinary, ['x509', '-req', '-in', csrPath, '-CA', bridgeCaPath, '-CAkey', caKeyPath, '-set_serial', serial,
+    '-days', '1', '-sha256', '-out', bridgeCertificatePath, '-extfile', bridgeExtensionPath]);
+  bridgeTlsStep = 'SERVER_CERTIFICATE_VERIFICATION';
+  const verification = command(bridgeOpenSSLBinary, ['verify', '-purpose', 'sslserver', '-CAfile', bridgeCaPath, '-verify_ip', physicalBridgeAddress, bridgeCertificatePath]);
+  if (!verification.stdout.includes(': OK')) throw new Error('The ephemeral certificate failed CA/IP SAN verification.');
+  for (const path of [caKeyPath, bridgeKeyPath, bridgeCertificatePath, bridgeCaPath, bridgeExtensionPath, csrPath]) chmodSync(path, 0o600);
+  bridgeSecret = randomBytes(32).toString('base64url');
+  bridgeCaBase64 = readFileSync(bridgeCaPath).toString('base64');
+}
+function cleanupPhysicalBridgeTLS() {
+  if (!bridgeTempDirectory) return 'NOT_CREATED';
+  try {
+    verifyOwnedDirectory(bridgeTempDirectory);
+    const expectedPrefix = `lumino-sp02-05-bridge-${runId}-`;
+    if (dirname(bridgeTempDirectory) !== bridgeTempParent || !basename(bridgeTempDirectory).startsWith(expectedPrefix)) return 'PRESERVED_PATH_MISMATCH';
+    rmSync(bridgeTempDirectory, { recursive: true });
+    return existsSync(bridgeTempDirectory) ? 'REMOVE_NOT_VERIFIED' : 'REMOVED_VERIFIED';
+  } catch {
+    return 'CLEANUP_VERIFICATION_FAILED';
+  } finally {
+    bridgeSecret = null;
+    bridgeCaBase64 = null;
+  }
 }
 function treeHash(root) {
   const entries = [];
@@ -329,9 +560,98 @@ function civilDate(instant, timeZone) {
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
   return `${values.year}-${values.month}-${values.day}`;
 }
+function requestJSON(path, method, body, headers = {}) {
+  const serialized = body === null ? null : JSON.stringify(body);
+  return new Promise((resolveRequest, rejectRequest) => {
+    const requestHeaders = { accept: 'application/json', ...headers };
+    if (serialized !== null) requestHeaders['content-type'] = 'application/json';
+    if (serialized !== null) requestHeaders['content-length'] = Buffer.byteLength(serialized);
+    const req = request({ hostname: '127.0.0.1', port: apiPort, path: `/api/v1/${path}`, method, headers: requestHeaders, timeout: 8_000 }, (res) => {
+      const chunks = [];
+      let bytes = 0;
+      res.on('data', (chunk) => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) { req.destroy(); rejectRequest(new Error('Synthetic response exceeded diagnostic size bound.')); return; }
+        chunks.push(chunk);
+      });
+      res.once('end', () => {
+        try {
+          const text = Buffer.concat(chunks).toString('utf8');
+          resolveRequest({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null });
+        } catch { rejectRequest(new Error('Synthetic response was not valid JSON.')); }
+      });
+    });
+    req.once('error', () => rejectRequest(new Error('Synthetic Backend diagnostic request failed.')));
+    req.once('timeout', () => req.destroy(new Error('Synthetic Backend diagnostic request timed out.')));
+    if (serialized !== null) req.write(serialized);
+    req.end();
+  });
+}
+async function captureScheduleWireFormat() {
+  stage = 'WIRE_DIAGNOSTIC_LOGIN';
+  const login = await requestJSON('auth/mobile/login', 'POST', { email: fixture.email, password: fixture.password });
+  if (login.status !== 200 || typeof login.json?.accessToken !== 'string') throw new Error('Synthetic mobile login did not return HTTP 200 with an access token.');
+  const token = login.json.accessToken;
+  stage = 'WIRE_DIAGNOSTIC_CONTEXT';
+  const me = await requestJSON('auth/me', 'GET', null, { authorization: `Bearer ${token}` });
+  if (me.status !== 200 || !Array.isArray(me.json?.memberships)) throw new Error('Synthetic /auth/me did not resolve a membership.');
+  const schoolId = me.json.memberships[0]?.schoolId;
+  if (typeof schoolId !== 'string' || !schoolId) throw new Error('Synthetic /auth/me did not resolve an institution identifier.');
+  stage = 'WIRE_DIAGNOSTIC_SCHEDULE';
+  const schedule = await requestJSON('student-portal/schedule', 'GET', null, {
+    authorization: `Bearer ${token}`,
+    'x-school-id': schoolId,
+  });
+  if (schedule.status !== 200 || !Array.isArray(schedule.json)) throw new Error('Synthetic Schedule endpoint did not return HTTP 200 with an array.');
+  const summarizeTime = (value) => {
+    if (typeof value !== 'string') return { type: typeof value, format: 'NOT_A_STRING', civilTime: null };
+    const match = value.match(/^1970-01-01T((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)(?:\.(\d{1,9}))?Z$/);
+    if (match) return { type: 'string', format: 'ISO_UTC_SQL_TIME_ANCHOR', fractionDigits: match[2]?.length ?? 0, fractionIsZero: match[2] === '000', civilTime: match[1] };
+    if (/^[0-2]\d:[0-5]\d$/.test(value)) return { type: 'string', format: 'HH_MM', civilTime: `${value}:00` };
+    if (/^[0-2]\d:[0-5]\d:[0-5]\d$/.test(value)) return { type: 'string', format: 'HH_MM_SS', civilTime: value };
+    return { type: 'string', format: 'UNSUPPORTED_STRING', civilTime: null };
+  };
+  const rows = schedule.json.map((row) => ({
+    dayOfWeek: Number.isInteger(row?.dayOfWeek) ? row.dayOfWeek : null,
+    startsAt: summarizeTime(row?.startsAt),
+    endsAt: summarizeTime(row?.endsAt),
+  }));
+  json('schedule-wire-format.json', {
+    runId,
+    classification: 'DIAGNOSTIC_ONLY_NOT_ACCEPTANCE_PASS',
+    source: 'run-owned synthetic Backend via real HTTP endpoint',
+    route: 'GET /api/v1/student-portal/schedule',
+    statuses: { login: login.status, authMe: me.status, schedule: schedule.status },
+    rowCount: rows.length,
+    rows,
+    rawResponsePersisted: false,
+    credentialsPersisted: false,
+    tokensPersisted: false,
+    identifiersPersisted: false,
+  });
+  stage = 'WIRE_DIAGNOSTIC_COMPLETE';
+}
 async function preflight() {
   verifyOwnedDirectory(candidateRoot);
   verifyOwnedDirectory(iosRoot);
+  verifyOwnedDirectory(evidenceBase);
+  if ((lstatSync(evidenceBase).mode & 0o777) !== 0o700) throw new Error('Central evidence root must already have mode 0700.');
+  if (existsSync(evidence)) {
+    verifyOwnedDirectory(evidence);
+    if ((lstatSync(evidence).mode & 0o777) !== 0o700) throw new Error('Precreated run evidence directory must have mode 0700.');
+    const existingNames = readdirSync(evidence).sort();
+    const allowedNames = wireFormatOnly ? ['dependency-restoration-manifest.json'] : [];
+    if (JSON.stringify(existingNames) !== JSON.stringify(allowedNames)) throw new Error('Precreated run evidence directory contains unexpected files.');
+  } else {
+    mkdirSync(evidence, { mode: 0o700 });
+  }
+  verifyOwnedDirectory(evidence);
+  chmodSync(evidence, 0o700);
+  contained(evidence, evidenceBase);
+  if (physicalOfflineConnectivityScenario) {
+    stage = 'DEVICE_LOCK_PREFLIGHT';
+    verifyPhysicalDeviceReadiness('before_backend_postgres_and_bridge');
+  }
   const source = readFileSync(testFile, 'utf8');
   const schemeSource = readFileSync(sharedScheme, 'utf8');
   const testActionSource = schemeSource.match(/<TestAction\b[\s\S]*?<\/TestAction>/)?.[0] ?? '';
@@ -339,11 +659,51 @@ async function preflight() {
     && testActionSource.includes('BlueprintName="LuminoStudyUITests"');
   const schemeContainsCredentialVariables = /<EnvironmentVariable\b[^>]*key="LUMINO_MOBILE_TEST_(?:BASE_URL|EMAIL|PASSWORD)"/.test(testActionSource);
   if (!schemeContainsUiTests || schemeContainsCredentialVariables) throw new Error('The shared TestAction target or credential-variable policy failed static verification.');
-  const selectorMethod = retryEmptyScenario
+  const selectorMethod = offlineColdStartScenario
+    ? 'testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+    : physicalOfflineConnectivityScenario
+    ? 'testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+    : offlineConnectivityRecoveryScenario
+    ? 'testSubjectsScheduleRefreshAfterRealSimulatorWiFiRecovery'
+    : retryEmptyScenario
     ? 'testScheduleInterfaceMatrixAndLiveRetryToEmptyState'
     : 'testLiveStudentScheduleScreenUsesRealMobileSessionAndCapturesEvidence';
   const count = [...source.matchAll(new RegExp(`func\\s+${selectorMethod}\\s*\\(`, 'g'))].length;
   if (count !== 1) throw new Error('Focal Schedule selector must appear exactly once.');
+  let privateNetworkPreflight = null;
+  if (physicalOfflineConnectivityScenario) {
+    const interfaceResult = verifyPrivateWiFiInterface();
+    const opensslBinaryPath = realpathSync(approvedBridgeOpenSSLPath);
+    const opensslVersion = command(opensslBinaryPath, ['version']).stdout.trim();
+    const verifyHelp = command(opensslBinaryPath, ['verify', '-help'], { check: false });
+    const verifyOptions = `${verifyHelp.stdout}\n${verifyHelp.stderr}`;
+    if (!/^OpenSSL 3\./.test(opensslVersion) || !verifyOptions.includes('-verify_ip') || !verifyOptions.includes('-purpose')) {
+      throw new Error('The approved OpenSSL binary lacks the required TLS verification options; no listener was opened.');
+    }
+    bridgeOpenSSLBinary = opensslBinaryPath;
+    createPhysicalBridgeTLS();
+    const caCertificateSha256 = sha(readFileSync(bridgeCaPath));
+    const serverCertificateSha256 = sha(readFileSync(bridgeCertificatePath));
+    const tlsMaterialCleanup = cleanupPhysicalBridgeTLS();
+    if (tlsMaterialCleanup !== 'REMOVED_VERIFIED') throw new Error('Ephemeral TLS preflight material cleanup could not be verified.');
+    bridgeTempDirectory = null;
+    bridgeSecret = null;
+    bridgeCaBase64 = null;
+    privateNetworkPreflight = {
+      interface: physicalBridgeInterface,
+      identifiedAsWiFi: true,
+      privateAddressVerified: interfaceResult.privateAddressVerified,
+      subnetVerified: interfaceResult.subnetVerified,
+      addressPersisted: false,
+      certificateChainAndIpSanVerified: true,
+      certificateAuthoritiesAndServerKeysRemoved: true,
+      opensslVersion,
+      opensslPath: '/opt/homebrew/bin/openssl',
+      listenerOpened: false,
+      caCertificateSha256,
+      serverCertificateSha256,
+    };
+  }
   if (retryEmptyScenario) {
     const fixtureSource = readFileSync(fixtureScript, 'utf8');
     const runnerSource = readFileSync(fileURLToPath(import.meta.url), 'utf8');
@@ -372,13 +732,6 @@ async function preflight() {
   const migrations = join(backendRepo, 'prisma/migrations');
   const migrationDirs = readdirSync(migrations, { withFileTypes: true }).filter((entry) => entry.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
   if (migrationDirs.length === 0) throw new Error('Committed migration inventory is empty.');
-  verifyOwnedDirectory(evidenceBase);
-  if ((lstatSync(evidenceBase).mode & 0o777) !== 0o700) throw new Error('Central evidence root must already have mode 0700.');
-  if (existsSync(evidence)) throw new Error('The unique run evidence path already exists; refusing reuse.');
-  mkdirSync(evidence, { mode: 0o700 });
-  verifyOwnedDirectory(evidence);
-  chmodSync(evidence, 0o700);
-  contained(evidence, evidenceBase);
   const destinations = command('xcodebuild', ['-showdestinations', '-project', xcodeProject, '-scheme', 'LuminoStudy', '-derivedDataPath', derivedData], { cwd: iosRoot, timeout: 60_000 }).stdout;
   const destinationListedByXcode = destinations.includes(deviceId);
   const backendPaths = [
@@ -389,7 +742,9 @@ async function preflight() {
     'package.json', 'package-lock.json',
   ];
   const state = {
-    runId, startedAt, task: 'LS-SP01-07 iOS Horarios only', scenario: retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', candidate: candidateState(),
+    runId, startedAt,
+    task: offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS encrypted Subjects/Schedule persistence' : 'LS-SP01-07 iOS Horarios only',
+    scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', candidate: candidateState(),
     isolatedDependency: isolatedNodemailer.metadata,
     backend: {
       repositoryHead: command('git', ['rev-parse', 'HEAD'], { cwd: backendRepo }).stdout.trim(),
@@ -401,11 +756,12 @@ async function preflight() {
       migrationCount: migrationDirs.length, migrationHashes: migrationDirs.map((entry) => ({ name: entry.name, sha256: fileSha(join(migrations, entry.name, 'migration.sql')) })),
       postgresqlImage: image, postgresqlImageId: imageInfo.stdout.trim(), backendStatus: backendStatus.split('\n').filter(Boolean), noBackendBuildOrDependencyInstall: true,
     },
-    xcode: { project: 'LuminoStudy.xcodeproj', scheme: 'LuminoStudy', sharedSchemeSha256: fileSha(sharedScheme), testActionContainsUITests: schemeContainsUiTests, schemeCredentialVariablesAbsent: !schemeContainsCredentialVariables, credentialDelivery: 'temporary xctestrun copy at generated Products location', selector, selectorCount: count, deviceId, destinationListedByXcode, destinationSource: 'fixed Device Hub UUID verified in approved host context', derivedDataPath: relative(evidence, derivedData) },
+    xcode: { project: 'LuminoStudy.xcodeproj', scheme: 'LuminoStudy', sharedSchemeSha256: fileSha(sharedScheme), testActionContainsUITests: schemeContainsUiTests, schemeCredentialVariablesAbsent: !schemeContainsCredentialVariables, credentialDelivery: 'temporary xctestrun copy at generated Products location', selector, selectorCount: count, deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : offlineColdStartScenario || offlineConnectivityRecoveryScenario ? 'existing authorized simulator' : deviceId, destinationListedByXcode, destinationSource: 'existing authorized Xcode destination', derivedDataPath: relative(evidence, derivedData), privateNetworkBridge: privateNetworkPreflight },
+    physicalDeviceChecks,
     excludedPorts: [...excludedPorts], noHistoricalContainersInspected: true,
   };
   json('initial-context-manifest.json', state);
-  json('preflight.json', { runId, result: 'PASS', scenario: retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', nodeVersion, selectorCount: count, deviceHubUuid: deviceId, destinationListedByXcode, schemeDiscovered: true, backendSourceClean: true, generatedSchemaMatches: true, postgresqlImageAvailable: true, isolatedDependency: isolatedNodemailer.metadata, backendTranspileOnly: backendTsNodeTranspileOnly, emitDecoratorMetadata, noDownloads: true });
+  json('preflight.json', { runId, result: 'PASS', scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', nodeVersion, selectorCount: count, xcodeDestination: physicalOfflineConnectivityScenario ? 'authorized physical device (identifier omitted)' : offlineColdStartScenario || offlineConnectivityRecoveryScenario ? 'existing authorized simulator' : 'Device Hub', destinationListedByXcode, schemeDiscovered: true, backendSourceClean: true, generatedSchemaMatches: true, postgresqlImageAvailable: true, isolatedDependency: isolatedNodemailer.metadata, backendTranspileOnly: backendTsNodeTranspileOnly, emitDecoratorMetadata, privateNetworkBridge: privateNetworkPreflight, noDownloads: true });
   isolatedDependency = isolatedNodemailer;
   return state;
 }
@@ -453,7 +809,7 @@ async function waitForBackend() {
   }
   throw new Error('Backend source did not answer its loopback readiness request.');
 }
-const auditedRoutes = new Set(['POST /auth/mobile/login', 'GET /auth/me', 'GET /student-portal/dashboard', 'GET /student-portal/schedule']);
+const auditedRoutes = new Set(['POST /auth/mobile/login', 'GET /auth/me', 'GET /student-portal/dashboard', 'GET /student-portal/subjects', 'GET /student-portal/schedule']);
 function route(method, url) {
   const path = new URL(url, 'http://127.0.0.1').pathname.replace(/^\/api\/v1/, '');
   const candidate = `${method} ${path}`;
@@ -462,10 +818,58 @@ function route(method, url) {
 function persistEvents() {
   json('http-events.json', { runId, fields: ['sequence', 'method', 'normalizedRoute', 'status', 'elapsedMs', 'source'], events });
 }
+function persistBridgeTransportEvents() {
+  json('bridge-transport-events.json', {
+    runId,
+    fields: ['sequence', 'phase', 'privatePeer', 'errorCode'],
+    events: bridgeTransportEvents,
+  });
+}
 function startProxy() {
-  proxy = createServer(async (input, output) => {
+  const handleRequest = async (input, output) => {
     const started = process.hrtime.bigint();
+    if (physicalOfflineConnectivityScenario) {
+      const remoteAddress = String(input.socket.remoteAddress ?? '').split('%')[0].toLowerCase();
+      const supplied = input.headers['x-lumino-test-bridge-token'];
+      const expectedBytes = Buffer.from(bridgeSecret ?? '', 'utf8');
+      const suppliedBytes = typeof supplied === 'string' ? Buffer.from(supplied, 'utf8') : Buffer.alloc(0);
+      const tokenMatches = expectedBytes.length === suppliedBytes.length && expectedBytes.length >= 32
+        && timingSafeEqual(expectedBytes, suppliedBytes);
+      const peerAddress = remoteAddress.startsWith('::ffff:') ? remoteAddress.slice(7) : remoteAddress;
+      const peerAllowed = peerIsInPrivateSubnet(peerAddress) && (physicalBridgePeer === null || physicalBridgePeer === peerAddress);
+      if (!peerAllowed || !tokenMatches) {
+        input.resume();
+        output.writeHead(403, { 'cache-control': 'no-store' });
+        output.end();
+        events.push({ sequence: events.length + 1, method: 'REJECTED', normalizedRoute: 'bridge-authentication', status: 403, source: !peerAllowed ? 'peer-not-allowlisted-or-not-pinned' : 'ephemeral-token-rejected', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000 });
+        persistEvents();
+        return;
+      }
+      if (physicalBridgePeer === null) physicalBridgePeer = peerAddress;
+    }
+    const requestPath = new URL(input.url ?? '/', 'http://127.0.0.1').pathname;
+    if (offlineColdStartScenario && input.method === 'POST' && requestPath === '/__test-controls__/offline') {
+      proxyAvailable = false;
+      input.resume();
+      output.writeHead(204, { 'cache-control': 'no-store' });
+      output.end();
+      return;
+    }
+    if (offlineColdStartScenario && input.method === 'POST' && requestPath === '/__test-controls__/online') {
+      proxyAvailable = true;
+      input.resume();
+      output.writeHead(204, { 'cache-control': 'no-store' });
+      output.end();
+      return;
+    }
     const normalizedRoute = route(input.method ?? 'UNKNOWN', input.url ?? '/');
+    if (!proxyAvailable) {
+      input.resume();
+      output.destroy();
+      events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: 0, source: 'run-owned-proxy-offline', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000 });
+      persistEvents();
+      return;
+    }
     if (retryEmptyScenario && normalizedRoute === 'GET /student-portal/schedule' && !injectedScheduleFailure) {
       injectedScheduleFailure = true;
       input.resume();
@@ -476,7 +880,12 @@ function startProxy() {
       persistEvents();
       return;
     }
-    const upstream = request({ hostname: '127.0.0.1', port: apiPort, method: input.method, path: input.url, headers: input.headers }, (response) => {
+    const upstreamHeaders = { ...input.headers };
+    delete upstreamHeaders['x-lumino-test-bridge-token'];
+    delete upstreamHeaders['x-forwarded-for'];
+    delete upstreamHeaders['x-real-ip'];
+    upstreamHeaders.host = `127.0.0.1:${apiPort}`;
+    const upstream = request({ hostname: '127.0.0.1', port: apiPort, method: input.method, path: input.url, headers: upstreamHeaders }, (response) => {
       output.writeHead(response.statusCode ?? 502, response.headers);
       response.pipe(output);
       response.once('end', () => {
@@ -491,8 +900,38 @@ function startProxy() {
       persistEvents();
     });
     input.pipe(upstream);
+  };
+  if (physicalOfflineConnectivityScenario) {
+    if (!bridgeTempDirectory || !bridgeSecret) throw new Error('Physical HTTPS bridge identity is missing; listener remains closed.');
+    proxy = createHttpsServer({ key: readFileSync(bridgeKeyPath), cert: readFileSync(bridgeCertificatePath), minVersion: 'TLSv1.2' }, handleRequest);
+    const recordTransport = (phase, socket, error = null) => {
+      const remoteAddress = String(socket?.remoteAddress ?? '').split('%')[0].toLowerCase();
+      const safeCode = typeof error?.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : null;
+      bridgeTransportEvents.push({
+        sequence: bridgeTransportEvents.length + 1,
+        phase,
+        privatePeer: remoteAddress ? peerIsInPrivateSubnet(remoteAddress) : null,
+        errorCode: safeCode,
+      });
+      try { persistBridgeTransportEvents(); } catch { /* diagnostics must not interrupt the synthetic bridge */ }
+    };
+    proxy.on('connection', (socket) => recordTransport('TCP_ACCEPTED', socket));
+    proxy.on('secureConnection', (socket) => recordTransport('TLS_ESTABLISHED', socket));
+    proxy.on('tlsClientError', (error, socket) => recordTransport('TLS_FAILED', socket, error));
+  } else {
+    proxy = createServer(handleRequest);
+  }
+  const bindAddress = physicalOfflineConnectivityScenario ? physicalBridgeAddress : '127.0.0.1';
+  const listenPort = physicalOfflineConnectivityScenario ? 0 : proxyPort;
+  return new Promise((resolveListen, rejectListen) => {
+    proxy.once('error', rejectListen);
+    proxy.listen(listenPort, bindAddress, () => {
+      const address = proxy.address();
+      if (!address || typeof address === 'string') return rejectListen(new Error('Run-owned proxy did not expose a verified TCP endpoint.'));
+      proxyPort = address.port;
+      resolveListen();
+    });
   });
-  return new Promise((resolveListen, rejectListen) => { proxy.once('error', rejectListen); proxy.listen(proxyPort, '127.0.0.1', resolveListen); });
 }
 function verifyXcresult() {
   const result = command('xcrun', ['xcresulttool', 'get', 'test-results', 'summary', '--path', xcresult, '--format', 'json']);
@@ -512,7 +951,16 @@ async function runXcodebuild(args, logPath, env = safeEnv()) {
     const append = (stream, chunk) => {
       buffers[stream] += chunk.toString('utf8');
       const lines = buffers[stream].split(/\r?\n/); buffers[stream] = lines.pop() ?? '';
-      for (const line of lines) writeFileSync(logPath, `[${stream}] ${redact(line)}\n`, { encoding: 'utf8', flag: 'a', mode: 0o600 });
+      for (const line of lines) {
+        writeFileSync(logPath, `[${stream}] ${redact(line)}\n`, { encoding: 'utf8', flag: 'a', mode: 0o600 });
+        if (physicalOfflineConnectivityScenario && line.includes('LS-SP02-05 OWNER ACTION: enable Airplane Mode and confirm Wi-Fi is off; keep it enabled until populated offline Subjects and Schedule are visible.')) {
+          process.stdout.write('ACCIÓN DEL OWNER: activa Modo avión y confirma que Wi-Fi esté apagado; mantenlo así hasta ver Asignaturas y Horario offline poblados.\n');
+        } else if (physicalOfflineConnectivityScenario && line.includes('LS-SP02-05 OWNER ACTION: allow Lumino Study to access the local network in the iOS prompt.')) {
+          process.stdout.write('ACCIÓN DEL OWNER: en el aviso de iOS, permite a Lumino Study acceder a la red local.\n');
+        } else if (physicalOfflineConnectivityScenario && line.includes('LS-SP02-05 OWNER ACTION: disable Airplane Mode and restore Wi-Fi; wait for the online context to return.')) {
+          process.stdout.write('ACCIÓN DEL OWNER: desactiva Modo avión y vuelve a activar Wi-Fi; espera que regrese el contexto online.\n');
+        }
+      }
     };
     child.stdout.setEncoding('utf8').on('data', (chunk) => append('stdout', chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk) => append('stderr', chunk));
@@ -543,7 +991,7 @@ function createSecretXctestrunCopy(source, productsDirectory, environment) {
     'if not isinstance(target, dict): raise SystemExit("Expected UI test target is absent")',
     'variables = target.get("EnvironmentVariables")',
     'if not isinstance(variables, dict): raise SystemExit("Test target environment dictionary is absent")',
-    'keys = ("LUMINO_MOBILE_TEST_BASE_URL", "LUMINO_MOBILE_TEST_EMAIL", "LUMINO_MOBILE_TEST_PASSWORD")',
+    'keys = tuple(os.environ.get("LUMINO_UI_TEST_INJECTED_KEYS", "").split(","))',
     'if any(not os.environ.get(key) for key in keys): raise SystemExit("Required synthetic test settings are absent")',
     'variables.update({key: os.environ[key] for key in keys})',
     'descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)',
@@ -570,7 +1018,7 @@ function createSecretXctestrunCopy(source, productsDirectory, environment) {
     copyName: basename(xctestrunTempFile),
     copyAdjacentToSource: true,
     productsDirectoryRelative: relative(derivedData, productsDirectory),
-    injectedVariableNames: ['LUMINO_MOBILE_TEST_BASE_URL', 'LUMINO_MOBILE_TEST_EMAIL', 'LUMINO_MOBILE_TEST_PASSWORD'],
+    injectedVariableNames: Object.keys(environment),
     fileMode: '0600', syntheticValuesInManifest: false, removedByExactPathInFinally: true,
   };
 }
@@ -609,8 +1057,12 @@ async function main() {
     baseline = await preflight();
     if (preflightOnly) return;
     stage = 'PORT_ALLOCATION';
-    [dbPort, apiPort, proxyPort] = await Promise.all([freePort(), freePort(), freePort()]);
-    if (new Set([dbPort, apiPort, proxyPort]).size !== 3 || [dbPort, apiPort, proxyPort].some((port) => excludedPorts.has(port))) throw new Error('Run-owned ports are duplicated or protected.');
+    [dbPort, apiPort] = await Promise.all([freePort(), freePort()]);
+    proxyPort = physicalOfflineConnectivityScenario ? 0 : await freePort();
+    if (dbPort === apiPort || [dbPort, apiPort].some((port) => excludedPorts.has(port))
+      || (!physicalOfflineConnectivityScenario && (new Set([dbPort, apiPort, proxyPort]).size !== 3 || excludedPorts.has(proxyPort)))) {
+      throw new Error('Run-owned ports are duplicated or protected.');
+    }
     const env = safeEnv({ POSTGRES_DB: database, POSTGRES_USER: database, POSTGRES_PASSWORD: dbPassword });
     stage = 'POSTGRES_START';
     containerId = command('docker', [
@@ -620,7 +1072,7 @@ async function main() {
       '-e', 'POSTGRES_DB', '-e', 'POSTGRES_USER', '-e', 'POSTGRES_PASSWORD', image,
     ], { env, timeout: 120_000 }).stdout.trim();
     if (!/^[0-9a-f]{64}$/i.test(containerId) || !inspectContainer()) throw new Error('New PostgreSQL container identity/running state failed verification.');
-    json('resources.json', { runId, containerName, containerId, labels, database, image, dbPort, apiPort, proxyPort, bindAddress: '127.0.0.1' });
+    json('resources.json', { runId, containerName, containerId, labels, database, image, dbPort, apiPort, proxyPort: physicalOfflineConnectivityScenario ? null : proxyPort, proxyBindScope: physicalOfflineConnectivityScenario ? 'private Wi-Fi interface only; address omitted' : '127.0.0.1' });
     stage = 'POSTGRES_READINESS';
     await waitForPostgres();
     const url = dbUrl();
@@ -659,14 +1111,28 @@ async function main() {
     await waitForBackend();
     json('backend-process-diagnostic.json', { runId, state: 'READY', stage, exitCode: null, signal: null, boundAddress: '127.0.0.1', readyProofSha256: fileSha(backendReadyFile), rawOutputPersisted: false, stdoutBytesObserved: backendOutput.stdout.bytes, stderrBytesObserved: backendOutput.stderr.bytes });
     if (diagnoseBackendOnly) {
+      if (wireFormatOnly) await captureScheduleWireFormat();
       stage = 'BACKEND_READY_DIAGNOSTIC_ONLY';
-      json('terminal-state.json', { runId, state: 'DIAGNOSTIC_READY', stage, backendReadyProofSha256: fileSha(backendReadyFile), testStarted: false });
+      json('terminal-state.json', { runId, state: wireFormatOnly ? 'DIAGNOSTIC_ONLY_NOT_ACCEPTANCE_PASS' : 'DIAGNOSTIC_READY', stage, backendReadyProofSha256: fileSha(backendReadyFile), testStarted: false });
       terminalStatePersisted = true;
       return;
     }
     stage = 'PROXY_STARTUP';
+    if (physicalOfflineConnectivityScenario) {
+      stage = 'TLS_CERTIFICATE_SETUP';
+      createPhysicalBridgeTLS();
+      stage = 'PROXY_STARTUP';
+    }
     await startProxy();
-    json('pre-live-ready.json', { runId, status: 'READY', backendSource: true, backendBoundAddress: '127.0.0.1', backendLoopbackProofSha256: fileSha(backendReadyFile), postgresOwned: inspectContainer(), backendHealth: 200, proxyListening: proxy.listening, selector, deviceId });
+    json('bridge-pre-live-ready.json', physicalOfflineConnectivityScenario ? {
+      runId, status: 'READY', transport: 'HTTPS over private Wi-Fi interface', interface: physicalBridgeInterface,
+      peerAllowlist: 'private subnet, then first valid-token peer pinned in memory; addresses omitted', ephemeralPort: proxyPort,
+      hostAddressPersisted: false, peerAddressPersisted: false, bridgeTokenPersisted: false,
+      caPrivateKeyPersisted: false, certificatePrivateKeyPersisted: false,
+      caCertificateSha256: sha(readFileSync(bridgeCaPath)), serverCertificateSha256: sha(readFileSync(bridgeCertificatePath)),
+      proxyListening: proxy.listening, upstream: '127.0.0.1 synthetic Backend',
+    } : null);
+    json('pre-live-ready.json', { runId, status: 'READY', backendSource: true, backendBoundAddress: '127.0.0.1', backendLoopbackProofSha256: fileSha(backendReadyFile), postgresOwned: inspectContainer(), backendHealth: 200, proxyListening: proxy.listening, proxyTransport: physicalOfflineConnectivityScenario ? 'HTTPS private Wi-Fi interface; address omitted' : 'HTTP loopback', selector, deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : deviceId });
 
     stage = 'XCODE_BUILD_FOR_TESTING';
     const logPath = join(evidence, 'xcodebuild.log');
@@ -675,6 +1141,10 @@ async function main() {
       'build-for-testing', '-project', xcodeProject, '-scheme', 'LuminoStudy', '-configuration', 'Debug',
       '-destination', `id=${deviceId}`, '-derivedDataPath', derivedData,
     ];
+    if (physicalOfflineConnectivityScenario) {
+      buildArgs.push('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) LUMINO_UI_TEST_TLS_TRUST');
+      buildArgs.push('INFOPLIST_KEY_NSLocalNetworkUsageDescription=Lumino Study uses a temporary private local network connection for synthetic acceptance tests.');
+    }
     const buildOutcome = await runXcodebuild(buildArgs, logPath);
     json('xcodebuild-build-exit.json', { runId, exitCode: buildOutcome.code, signal: buildOutcome.signal, timedOut, result: buildOutcome.code === 0 ? 'EXITED_ZERO' : 'EXITED_NONZERO' });
     if (buildOutcome.code !== 0 || timedOut) throw new Error(`Focal xcodebuild build-for-testing exited ${buildOutcome.code ?? 'unknown'}.`);
@@ -689,13 +1159,26 @@ async function main() {
       || realpathSync(sourceXctestrun) !== sourceXctestrun) throw new Error('The generated xctestrun failed ownership verification.');
     contained(sourceXctestrun, derivedData);
     const testEnvironment = {
-      LUMINO_MOBILE_TEST_BASE_URL: `http://127.0.0.1:${proxyPort}/api/v1`,
+      LUMINO_MOBILE_TEST_BASE_URL: physicalOfflineConnectivityScenario
+        ? `https://${physicalBridgeAddress}:${proxyPort}/api/v1`
+        : `http://127.0.0.1:${proxyPort}/api/v1`,
       LUMINO_MOBILE_TEST_EMAIL: fixture.email,
       LUMINO_MOBILE_TEST_PASSWORD: fixture.password,
+      ...(physicalOfflineConnectivityScenario ? {
+        LUMINO_UI_TEST_TLS_HOST: physicalBridgeAddress,
+        LUMINO_UI_TEST_TLS_PORT: String(proxyPort),
+        LUMINO_UI_TEST_TLS_CA_PEM_BASE64: bridgeCaBase64,
+        LUMINO_UI_TEST_BRIDGE_TOKEN: bridgeSecret,
+      } : {}),
     };
+    testEnvironment.LUMINO_UI_TEST_INJECTED_KEYS = Object.keys(testEnvironment).join(',');
     const xctestrunProof = createSecretXctestrunCopy(sourceXctestrun, productsPath, testEnvironment);
     json('xctestrun-injection.json', { runId, ...xctestrunProof });
 
+    if (physicalOfflineConnectivityScenario) {
+      stage = 'DEVICE_READINESS_BEFORE_XCTEST';
+      verifyPhysicalDeviceReadiness('immediately_before_xctest_install_and_launch');
+    }
     stage = 'XCODE_TEST_WITHOUT_BUILDING';
     testStarted = true;
     const testArgs = [
@@ -708,10 +1191,10 @@ async function main() {
     json('xcodebuild-exit.json', { runId, exitCode: outcome.code, signal: outcome.signal, timedOut, selector, result: outcome.code === 0 ? 'EXITED_ZERO' : 'EXITED_NONZERO' });
     if (outcome.code !== 0 || timedOut) throw new Error(`Focal xcodebuild exited ${outcome.code ?? 'unknown'}.`);
     const testSummary = verifyXcresult();
-    const appExecutable = join(derivedData, 'Build/Products/Debug-iphonesimulator/LuminoStudy.app/LuminoStudy');
+    const appExecutable = join(derivedData, `Build/Products/Debug-${physicalOfflineConnectivityScenario ? 'iphoneos' : 'iphonesimulator'}/LuminoStudy.app/LuminoStudy`);
     if (!existsSync(appExecutable)) throw new Error('Built app executable was not found before cleanup.');
     const executableDigest = fileSha(appExecutable);
-    json('executable-provenance.json', { runId, path: relative(evidence, appExecutable), sha256: executableDigest, deviceId });
+    json('executable-provenance.json', { runId, path: relative(evidence, appExecutable), sha256: executableDigest, deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : deviceId });
     const persistedExecutable = JSON.parse(readFileSync(join(evidence, 'executable-provenance.json'), 'utf8'));
     if (persistedExecutable.runId !== runId || persistedExecutable.sha256 !== executableDigest) throw new Error('Executable hash did not persist exactly before cleanup.');
     executableSha256 = executableDigest;
@@ -723,7 +1206,24 @@ async function main() {
     if (!existsSync(attachmentManifest)) throw new Error('Schedule screenshot manifest is missing.');
     const attachmentsManifest = JSON.parse(readFileSync(attachmentManifest, 'utf8'));
     const attachmentRecords = Array.isArray(attachmentsManifest) ? attachmentsManifest.flatMap((entry) => entry.attachments ?? []) : [];
-    const expectedScreenshots = retryEmptyScenario
+    const expectedScreenshots = physicalOfflineConnectivityScenario
+      ? [
+          'LS-SP02-05-ios-schedule-online', 'LS-SP02-05-ios-subjects-online',
+          'LS-SP02-05-ios-subjects-offline-cold-start', 'LS-SP02-05-ios-schedule-offline-cold-start',
+          'LS-SP02-05-ios-subjects-reconnected', 'LS-SP02-05-ios-schedule-reconnected',
+        ]
+      : offlineConnectivityRecoveryScenario
+      ? [
+          'LS-SP02-05-ios-nwpath-schedule-online', 'LS-SP02-05-ios-nwpath-subjects-online',
+          'LS-SP02-05-ios-nwpath-subjects-offline', 'LS-SP02-05-ios-nwpath-subjects-reconnected',
+        ]
+      : offlineColdStartScenario
+      ? [
+          'LS-SP02-05-ios-schedule-online', 'LS-SP02-05-ios-subjects-online',
+          'LS-SP02-05-ios-subjects-offline-cold-start', 'LS-SP02-05-ios-schedule-offline-cold-start',
+          'LS-SP02-05-ios-subjects-reconnected',
+        ]
+      : retryEmptyScenario
       ? [
           'LS-SP01-UI-ios-schedule-es-light', 'LS-SP01-UI-ios-schedule-es-dark',
           'LS-SP01-UI-ios-schedule-en-light', 'LS-SP01-UI-ios-schedule-en-dark',
@@ -736,7 +1236,9 @@ async function main() {
       throw new Error('Schedule visual evidence is missing or ambiguous.');
     }
     const screenshotEvidence = pngs.map((path) => ({ path: relative(evidence, path), sha256: fileSha(path) }));
-    json('screenshot-evidence.json', retryEmptyScenario
+    json('screenshot-evidence.json', offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario
+      ? { runId, screenshots: screenshotEvidence, attachmentManifestSha256: fileSha(attachmentManifest) }
+      : retryEmptyScenario
       ? { runId, screenshots: screenshotEvidence, attachmentManifestSha256: fileSha(attachmentManifest) }
       : { runId, ...screenshotEvidence[0], attachmentManifestSha256: fileSha(attachmentManifest) });
     json('xcresult-integrity.json', { runId, ...treeHash(xcresult) });
@@ -749,19 +1251,104 @@ async function main() {
     const retryHttpSequence = retryEmptyScenario && retryStatuses.length === 2 && retryStatuses[0] === 503 && retryStatuses[1] === 200
       && injectedSchedule503
       && schedules[1]?.source === 'synthetic-backend';
+    const subjects = events.filter((item) => item.normalizedRoute === 'GET /student-portal/subjects');
+    const authMeEvents = events.filter((item) => item.normalizedRoute === 'GET /auth/me' && item.status === 200);
+    const initialOnlineBoundary = Math.max(
+      authMeEvents[0]?.sequence ?? 0,
+      events.find((item) => item.normalizedRoute === 'GET /student-portal/dashboard' && item.status === 200)?.sequence ?? 0,
+      schedules[0]?.sequence ?? 0,
+      subjects[0]?.sequence ?? 0,
+    );
+    const physicalRevalidationCandidates = physicalOfflineConnectivityScenario
+      ? authMeEvents.filter((item) => item.sequence > initialOnlineBoundary)
+      : [];
+    const physicalRevalidation = physicalRevalidationCandidates.find((item, index) => {
+      const nextRevalidationSequence = physicalRevalidationCandidates[index + 1]?.sequence ?? Number.MAX_SAFE_INTEGER;
+      return [...subjects, ...schedules].some((requestEvent) => requestEvent.sequence > item.sequence
+        && requestEvent.sequence < nextRevalidationSequence && requestEvent.status === 200);
+    }) ?? null;
+    const nextPhysicalRevalidationSequence = physicalRevalidation
+      ? physicalRevalidationCandidates.find((item) => item.sequence > physicalRevalidation.sequence)?.sequence ?? Number.MAX_SAFE_INTEGER
+      : Number.MAX_SAFE_INTEGER;
+    const subjectsAfterPhysicalRevalidation = physicalRevalidation
+      ? subjects.filter((item) => item.sequence > physicalRevalidation.sequence
+        && item.sequence < nextPhysicalRevalidationSequence && item.status === 200)
+      : [];
+    const schedulesAfterPhysicalRevalidation = physicalRevalidation
+      ? schedules.filter((item) => item.sequence > physicalRevalidation.sequence
+        && item.sequence < nextPhysicalRevalidationSequence && item.status === 200)
+      : [];
+    const physicalConnectivityRecoveryVerified = physicalOfflineConnectivityScenario
+      && testSummary.total === 1 && testSummary.passed === 1 && testSummary.failed === 0
+      && login && dashboard && authMeEvents.length >= 2
+      && subjectsAfterPhysicalRevalidation.length >= 1
+      && schedulesAfterPhysicalRevalidation.length >= 1;
+    const connectivityRevalidation = offlineConnectivityRecoveryScenario
+      ? authMeEvents.length >= 2
+        ? subjects.filter((item) => item.sequence > authMeEvents.at(-1).sequence && item.status === 200)
+        : []
+      : [];
+    const connectivityRecoveryVerified = offlineConnectivityRecoveryScenario
+      && testSummary.total === 1 && testSummary.passed === 1 && testSummary.failed === 0
+      && authMeEvents.length >= 2 && connectivityRevalidation.length >= 1;
+    const offlineTransportEvent = events.find((item) => item.source === 'run-owned-proxy-offline');
+    const reconnectAuthMe = events.find((item) => item.normalizedRoute === 'GET /auth/me'
+      && item.status === 200 && item.sequence > (offlineTransportEvent?.sequence ?? Number.MAX_SAFE_INTEGER));
+    const subjectsAfterRecovery = reconnectAuthMe
+      ? subjects.filter((item) => item.sequence > reconnectAuthMe.sequence && item.status === 200)
+      : [];
+    const reconnectRefreshVerified = offlineColdStartScenario
+      && subjects.length === 2
+      && subjects.every((item) => item.status === 200)
+      && Boolean(offlineTransportEvent)
+      && Boolean(reconnectAuthMe)
+      && subjectsAfterRecovery.length === 1
+      && subjects.filter((item) => item.sequence > offlineTransportEvent.sequence && item.status === 200).length === 1;
     result = {
-      runId, scenario: retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', loginHttp200: login, dashboardHttp200: dashboard,
+      runId, scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', loginHttp200: login, dashboardHttp200: dashboard,
+      subjectsRequestCount: subjects.length, subjectsHttpStatuses: offlineColdStartScenario ? subjects.map((item) => item.status) : null,
+      subjectsHttp200: offlineColdStartScenario ? subjects.length === 2 && subjects.every((item) => item.status === 200) : null,
+      physicalConnectivityRecovery: physicalOfflineConnectivityScenario ? {
+        transport: 'HTTPS over private Wi-Fi interface',
+        privateSubnetAndFirstValidTokenPeerPinned: true,
+        bearerOrGrantNotAcceptedByBridgeAsAuthentication: true,
+        realNWPathMonitorTransitionAssertedByXCTest: true,
+        backendRevalidationCount: authMeEvents.length,
+        postRevalidationSubjectsHttp200: subjectsAfterPhysicalRevalidation.length,
+        postRevalidationScheduleHttp200: schedulesAfterPhysicalRevalidation.length,
+        verified: physicalConnectivityRecoveryVerified,
+      } : null,
+      connectivityRecovery: offlineConnectivityRecoveryScenario ? {
+        transition: 'real Simulator Settings Wi-Fi ON->OFF->ON; host network untouched',
+        actualSystemPathCallbackRequiredByTest: true,
+        successfulAuthMeCount: authMeEvents.length,
+        subjectsHttp200AfterLatestRevalidation: connectivityRevalidation.length,
+        verified: connectivityRecoveryVerified,
+      } : null,
+      reconnect: offlineColdStartScenario ? {
+        simulatedBy: 'loopback-proxy-control plus existing app connectivity-restored notification; not an OS Wi-Fi transition',
+        offlineTransportFailureObserved: Boolean(offlineTransportEvent),
+        authMeHttp200AfterOfflineSequence: reconnectAuthMe?.sequence ?? null,
+        subjectsHttp200AfterRevalidation: subjectsAfterRecovery.length,
+        verified: reconnectRefreshVerified,
+      } : null,
       scheduleRequestCount: schedules.length, scheduleHttpStatuses: retryStatuses, scheduleHttp200: schedules.some((item) => item.status === 200),
       injectedSchedule503, retryHttpSequence: retryEmptyScenario ? retryHttpSequence : null, scheduleSequences: schedules.map((item) => item.sequence),
       xctestTotal: testSummary.total, xctestPassed: testSummary.passed, xctestFailed: testSummary.failed, xcodeExitCode: xcodeExit,
     };
     json('focal-assertions.json', result);
-    const validScheduleEvents = retryEmptyScenario
+    const validScheduleEvents = physicalOfflineConnectivityScenario
+      ? schedules.some((item) => item.status === 200) && subjects.some((item) => item.status === 200) && physicalConnectivityRecoveryVerified
+      : offlineConnectivityRecoveryScenario
+      ? schedules.some((item) => item.status === 200) && subjects.some((item) => item.status === 200) && connectivityRecoveryVerified
+      : offlineColdStartScenario
+      ? schedules.length === 1 && schedules[0].status === 200 && subjects.length === 2 && subjects.every((item) => item.status === 200) && reconnectRefreshVerified
+      : retryEmptyScenario
       ? schedules.length === 2 && retryHttpSequence
       : schedules.length === 1 && result.scheduleHttp200;
-    if (!login || !dashboard || !validScheduleEvents) throw new Error('Observed live events do not match the selected Schedule scenario.');
+    if (!login || !dashboard || !validScheduleEvents) throw new Error('Observed live events do not match the selected scenario.');
     stage = 'RESULTS_PERSISTED';
-    json('terminal-state.json', { runId, state: 'COMPLETED', stage, xcodeExitCode: xcodeExit, assertions: result });
+    json('terminal-state.json', { runId, state: 'RESULTS_PERSISTED_CLEANUP_PENDING', stage, xcodeExitCode: xcodeExit, assertions: result });
     terminalStatePersisted = true;
   } catch (failure) {
     error = redact(failure instanceof Error ? failure.message : 'Unknown runner failure.');
@@ -774,12 +1361,27 @@ async function main() {
       terminalStatePersisted = true;
     }
   } finally {
+    if (existsSync(evidence) && physicalOfflineConnectivityScenario) {
+      try {
+        persistEvents();
+        persistBridgeTransportEvents();
+      } catch {
+        // Preserve the run result; resource cleanup remains the priority.
+      }
+    }
     let backendStopped = true;
-    if (proxy?.listening) await new Promise((done) => proxy.close(done));
+    let proxyClosed = !proxy?.listening;
+    if (proxy?.listening) {
+      proxyClosed = await new Promise((done) => {
+        proxy.close((failure) => done(!failure));
+        proxy.closeAllConnections?.();
+      });
+    }
     if (backend && backend.exitCode === null) {
       backend.kill('SIGTERM');
       backendStopped = await new Promise((done) => { const timer = setTimeout(() => done(false), 6_000); backend.once('close', () => { clearTimeout(timer); done(true); }); });
     }
+    bridgeCleanup = cleanupPhysicalBridgeTLS();
     const xctestrunTempCleanup = cleanupSecretXctestrunCopy();
     const xctestrunCleanupVerified = ['NOT_CREATED', 'REMOVED_VERIFIED'].includes(xctestrunTempCleanup);
     if (!xctestrunCleanupVerified && !error) {
@@ -801,22 +1403,48 @@ async function main() {
         derivedDataState = 'PRESERVED_HASH_PENDING';
       }
     }
-    const postgresCleanup = exactCleanup();
-    const cleanup = { runId, backendStopped, backendExitCode: backendProcessResult?.exitCode ?? null, backendSignal: backendProcessResult?.signal ?? null, proxyClosed: !proxy?.listening, xctestrunTemporaryCopy: xctestrunTempCleanup, derivedData: derivedDataState, executableSha256Persisted: Boolean(executableSha256 && existsSync(join(evidence, 'executable-provenance.json'))), postgres: postgresCleanup, finishedAt: new Date().toISOString() };
+    let postgresCleanup;
+    try {
+      postgresCleanup = exactCleanup();
+    } catch {
+      postgresCleanup = { postgres: 'CLEANUP_FAILED', postgresVerified: false };
+    }
+    const tlsCleanupVerified = !physicalOfflineConnectivityScenario || ['NOT_CREATED', 'REMOVED_VERIFIED'].includes(bridgeCleanup);
+    const postgresCleanupVerified = postgresCleanup.postgresVerified === true
+      && ['NOT_CREATED', 'ALREADY_ABSENT', 'REMOVED_VERIFIED'].includes(postgresCleanup.postgres);
+    const successfulTerminalRequiresDerivedDataRemoval = xcodeExit === 0 && executableSha256 !== null;
+    const derivedDataCleanupVerified = !successfulTerminalRequiresDerivedDataRemoval || derivedDataState === 'REMOVED_AFTER_HASH_VERIFIED';
+    const cleanupVerified = backendStopped && proxyClosed && xctestrunCleanupVerified && tlsCleanupVerified
+      && postgresCleanupVerified && derivedDataCleanupVerified;
+    const cleanup = { runId, backendStopped, backendExitCode: backendProcessResult?.exitCode ?? null, backendSignal: backendProcessResult?.signal ?? null, proxyClosed, xctestrunTemporaryCopy: xctestrunTempCleanup, tlsPrivateTemporaryMaterial: physicalOfflineConnectivityScenario ? bridgeCleanup : null, tlsCleanupVerified, derivedData: derivedDataState, derivedDataCleanupVerified, executableSha256Persisted: Boolean(executableSha256 && existsSync(join(evidence, 'executable-provenance.json'))), postgres: postgresCleanup, postgresCleanupVerified, cleanupVerified, finishedAt: new Date().toISOString() };
+    if (!cleanupVerified) {
+      error = 'A run-owned resource cleanup could not be verified.';
+      stage = 'CLEANUP_VERIFICATION';
+      process.exitCode = 1;
+      json('terminal-state.json', { runId, state: 'CLEANUP_FAILED', stage, error });
+      terminalStatePersisted = true;
+    } else if (testStarted && xcodeExit === 0 && !error) {
+      stage = 'COMPLETED_AFTER_VERIFIED_CLEANUP';
+      json('terminal-state.json', { runId, state: 'COMPLETED', stage, xcodeExitCode: xcodeExit, assertions: result, cleanupVerified: true });
+      terminalStatePersisted = true;
+    }
     if (existsSync(evidence)) {
       json('cleanup.json', cleanup);
       const manifest = {
-        runId, task: 'LS-SP01-07 iOS Horarios only', scenario: retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', startedAt, finishedAt: new Date().toISOString(),
-        state: preflightOnly ? 'PREFLIGHT_ONLY' : diagnoseBackendOnly && !error ? 'DIAGNOSTIC_READY' : error ? (testStarted ? 'TEST_FAILED_OR_INCOMPLETE' : 'BLOCKED_BEFORE_TEST') : 'COMPLETED',
-        error, stage, backendProcess: backendProcessResult, backendSpawnErrorCode, isolatedDependency: isolatedDependency?.metadata ?? null, candidate: (() => { try { return candidateState(); } catch { return { status: 'UNAVAILABLE_AFTER_RUNNER_ERROR' }; } })(), deviceId, selector, testStarted, xcodeExitCode: xcodeExit, executableSha256,
+        runId,
+        task: wireFormatOnly ? 'LS-SP02-05 Schedule wire format diagnostic only' : offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS encrypted Subjects/Schedule persistence' : 'LS-SP01-07 iOS Horarios only',
+        scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated',
+        state: stage === 'CLEANUP_VERIFICATION' ? 'CLEANUP_FAILED' : wireFormatOnly && !error ? 'DIAGNOSTIC_ONLY_NOT_ACCEPTANCE_PASS' : preflightOnly ? 'PREFLIGHT_ONLY' : diagnoseBackendOnly && !error ? 'DIAGNOSTIC_READY' : error ? (testStarted ? 'TEST_FAILED_OR_INCOMPLETE' : 'BLOCKED_BEFORE_TEST') : 'COMPLETED',
+        error, stage, backendProcess: backendProcessResult, backendSpawnErrorCode, isolatedDependency: isolatedDependency?.metadata ?? null, candidate: (() => { try { return candidateState(); } catch { return { status: 'UNAVAILABLE_AFTER_RUNNER_ERROR' }; } })(), deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : deviceId, selector, testStarted, xcodeExitCode: xcodeExit, executableSha256,
         httpEventsSha256: existsSync(join(evidence, 'http-events.json')) ? fileSha(join(evidence, 'http-events.json')) : null,
+        bridgeTransportEventsSha256: existsSync(join(evidence, 'bridge-transport-events.json')) ? fileSha(join(evidence, 'bridge-transport-events.json')) : null,
         xctestrunInjectionSha256: existsSync(join(evidence, 'xctestrun-injection.json')) ? fileSha(join(evidence, 'xctestrun-injection.json')) : null,
-        cleanup, prohibitedResources: [],
+        cleanup, physicalDeviceChecks, prohibitedResources: [],
       };
       json('run-manifest.json', manifest);
       protectTree(evidence);
       if (preflightOnly && !error) process.stdout.write(`LS-SP01-07 iOS preflight complete; runId=${runId}; no services or tests started.\n`);
-      if (diagnoseBackendOnly && !error) process.stdout.write(`LS-SP01-07 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
+      if (diagnoseBackendOnly && !error) process.stdout.write(`${wireFormatOnly ? 'LS-SP02-05 Schedule wire-format diagnostic' : 'LS-SP01-07 iOS Backend diagnostic'} complete; runId=${runId}; testStarted=false.\n`);
     }
   }
   if (error) {
@@ -827,7 +1455,7 @@ async function main() {
   } else if (diagnoseBackendOnly) {
     process.stdout.write(`LS-SP01-07 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
   } else {
-    process.stdout.write(`LS-SP01-07 iOS schedule focal complete; runId=${runId}; GET 200; cleanup verified.\n`);
+    process.stdout.write(`${physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS physical offline connectivity focal' : 'LS-SP01-07 iOS schedule focal'} complete; runId=${runId}; cleanup verified.\n`);
   }
 }
 

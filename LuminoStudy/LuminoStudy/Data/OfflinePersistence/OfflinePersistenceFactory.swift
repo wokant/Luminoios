@@ -4,12 +4,22 @@ import SwiftData
 enum OfflinePersistenceFactory {
     static func makeProductionStore(
         fileManager: FileManager = .default,
-        keyVault: any OfflineKeyVault = KeychainOfflineKeyVault()
+        keyVault: any OfflineKeyVault = KeychainOfflineKeyVault(),
+        storageNamespace: String? = nil
     ) throws -> EncryptedOfflineSnapshotStore {
         guard let supportDirectory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             throw OfflinePersistenceError.storageFailure
         }
-        var directory = supportDirectory.appendingPathComponent("OfflineAcademicStore", isDirectory: true)
+        let directoryName: String
+        if let storageNamespace {
+            guard storageNamespace.range(of: "^[a-z0-9-]{1,64}$", options: .regularExpression) != nil else {
+                throw OfflinePersistenceError.invalidContext
+            }
+            directoryName = "OfflineAcademicStore-\(storageNamespace)"
+        } else {
+            directoryName = "OfflineAcademicStore"
+        }
+        var directory = supportDirectory.appendingPathComponent(directoryName, isDirectory: true)
         do {
             try fileManager.createDirectory(
                 at: directory,

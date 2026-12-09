@@ -7,6 +7,188 @@ import Testing
 
 @MainActor
 struct OfflinePersistenceTests {
+    @Test func subjectsSnapshotContainsOnlyTheApprovedAllowlist() throws {
+        let response = ApiStudentSubjectResponseDto(
+            id: "11111111-1111-4111-8111-111111111111",
+            name: "Matemáticas",
+            code: "MAT-9",
+            assignmentId: "22222222-2222-4222-8222-222222222222",
+            classroom: ApiStudentSubjectClassroomDto(
+                id: "33333333-3333-4333-8333-333333333333",
+                name: "9A",
+                gradeLevel: "9"
+            ),
+            classroomId: "33333333-3333-4333-8333-333333333333",
+            teacher: ApiStudentTeacherUserDto(firstName: "Do not store", lastName: "Teacher"),
+            academicYear: ApiStudentSubjectAcademicYearDto(
+                id: "44444444-4444-4444-8444-444444444444",
+                name: "2026"
+            )
+        )
+
+        let payload = try OfflineSubjectsScheduleCodec.encodeSubjects([response])
+        let encodedText = String(decoding: payload, as: UTF8.self)
+        let decoded = try OfflineSubjectsScheduleCodec.decodeSubjects(payload)
+
+        #expect(!encodedText.contains("Do not store"))
+        #expect(!encodedText.contains("Teacher"))
+        #expect(decoded.count == 1)
+        #expect(decoded[0].name == "Matemáticas")
+        #expect(decoded[0].teacherFirstName.isEmpty)
+        #expect(decoded[0].teacherLastName.isEmpty)
+    }
+
+    @Test func subjectSnapshotRejectsTextBeyondApprovedColumnLimits() {
+        let response = ApiStudentSubjectResponseDto(
+            id: "11111111-1111-4111-8111-111111111111",
+            name: String(repeating: "A", count: 121),
+            code: nil,
+            assignmentId: "22222222-2222-4222-8222-222222222222",
+            classroom: ApiStudentSubjectClassroomDto(
+                id: "33333333-3333-4333-8333-333333333333",
+                name: "9A",
+                gradeLevel: nil
+            ),
+            classroomId: "33333333-3333-4333-8333-333333333333",
+            teacher: ApiStudentTeacherUserDto(firstName: "Synthetic", lastName: "Teacher"),
+            academicYear: ApiStudentSubjectAcademicYearDto(
+                id: "44444444-4444-4444-8444-444444444444",
+                name: "2026"
+            )
+        )
+
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineSubjectsScheduleCodec.encodeSubjects([response])
+        }
+    }
+
+    @Test func scheduleWireTimeMapsOnlyTheConfirmedCivilAnchor() throws {
+        #expect(try OfflineSubjectsScheduleCodec.parseWireCivilTime("1970-01-01T08:00:00.000Z") == "08:00:00")
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineSubjectsScheduleCodec.parseWireCivilTime("1970-01-01T09:00:00Z")
+        }
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineSubjectsScheduleCodec.parseWireCivilTime("1970-01-01T09:00:00.001Z")
+        }
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineSubjectsScheduleCodec.parseWireCivilTime("1970-01-01T08:00:00-05:00")
+        }
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineSubjectsScheduleCodec.parseWireCivilTime("1970-01-02T08:00:00.000Z")
+        }
+        #expect(throws: OfflinePersistenceError.invalidSnapshot) {
+            try OfflineSubjectsScheduleCodec.parseWireCivilTime("1970-01-01T28:00:00.000Z")
+        }
+    }
+
+    @Test func scheduleSnapshotExcludesClassroomRoomAndTeacherFields() throws {
+        let response = try JSONDecoder().decode([ApiStudentScheduleDto].self, from: Data("""
+        [{
+          "id":"11111111-1111-4111-8111-111111111111",
+          "dayOfWeek":1,
+          "startsAt":"1970-01-01T08:00:00.000Z",
+          "endsAt":"1970-01-01T09:00:00.000Z",
+          "room":"Do not persist room",
+          "classroom":{"id":"22222222-2222-4222-8222-222222222222","name":"9A"},
+          "teachingAssignment":{
+            "id":"33333333-3333-4333-8333-333333333333",
+            "subject":{"id":"44444444-4444-4444-8444-444444444444","name":"Matemáticas"},
+            "teacher":{"user":{"firstName":"Do not persist","lastName":"Teacher"}}
+          }
+        }]
+        """.utf8))
+        let payload = try OfflineSubjectsScheduleCodec.encodeSchedule(response)
+        let encodedText = String(decoding: payload, as: UTF8.self)
+        let decoded = try OfflineSubjectsScheduleCodec.decodeSchedule(payload)
+
+        #expect(!encodedText.contains("Do not persist"))
+        #expect(!encodedText.contains("Teacher"))
+        #expect(!encodedText.contains("Do not persist room"))
+        #expect(decoded.first?.startsAt == "08:00:00")
+        #expect(decoded.first?.endsAt == "09:00:00")
+        #expect(decoded.first?.teacherFirstName.isEmpty == true)
+        #expect(decoded.first?.classroomName.isEmpty == true)
+    }
+
+    @Test func contextPreferenceRequiresExactlyOneHint() throws {
+        let suite = "offline-context-hint-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UserDefaultsPortalContextPreferenceStore(defaults: defaults)
+        let first = PortalContext(
+            profileID: "11111111-1111-4111-8111-111111111111",
+            schoolID: "22222222-2222-4222-8222-222222222222",
+            role: .student
+        )
+        preferences.save(first)
+        #expect(preferences.uniqueSavedContextHint() == first)
+
+        let second = PortalContext(
+            profileID: "33333333-3333-4333-8333-333333333333",
+            schoolID: "44444444-4444-4444-8444-444444444444",
+            role: .student
+        )
+        preferences.save(second)
+        #expect(preferences.uniqueSavedContextHint() == nil)
+    }
+
+    @Test func offlineGrantDiscoveryUsesSignedContextAndRejectsAmbiguousGrants() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let subjectsScope = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        let scheduleScope = try await makeUnfilteredScope(vault: vault, module: .schedule)
+        let signer = OfflineTestGrantSigner()
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        await store.allowAccessAfterBackendValidation()
+
+        let subjectsGrant = try signer.receipt(scope: subjectsScope, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: subjectsScope, allowlistedPayload: Data("subjects".utf8)),
+            grant: subjectsGrant
+        )
+        let hint = PortalContext(profileID: subjectsScope.userID, schoolID: subjectsScope.institutionID, role: .student)
+        let access = try await store.discoverOfflineAccess(matching: hint)
+        #expect(access?.context.userID == subjectsScope.userID)
+        #expect(access?.scopes == [subjectsScope])
+
+        let differentInstitution = PortalContext(
+            profileID: hint.profileID,
+            schoolID: UUID().uuidString.lowercased(),
+            role: .student
+        )
+        #expect(try await store.discoverOfflineAccess(matching: differentInstitution) == nil)
+
+        let scheduleGrant = try signer.receipt(scope: scheduleScope, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scheduleScope, allowlistedPayload: Data("schedule".utf8)),
+            grant: scheduleGrant
+        )
+        await #expect(throws: OfflinePersistenceError.contextMismatch) {
+            try await store.discoverOfflineAccess(matching: hint)
+        }
+    }
+
+    @Test func rejectedUnauthorizedSnapshotCannotBeRediscovered() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        let signer = OfflineTestGrantSigner()
+        let container = try makeContainer()
+        let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
+        await store.allowAccessAfterBackendValidation()
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("subjects".utf8)),
+            grant: signer.receipt(scope: scope, clock: clock)
+        )
+        try await store.authorizationRejected(statusCode: 401, scope: scope)
+        let hint = PortalContext(profileID: scope.userID, schoolID: scope.institutionID, role: .student)
+
+        await #expect(throws: OfflinePersistenceError.authorizationRevalidationRequired) {
+            try await store.discoverOfflineAccess(matching: hint)
+        }
+    }
+
     @Test func encryptsSnapshotAndReadsOnlyForItsVerifiedContext() async throws {
         let clock = MutableOfflineTestClock()
         let vault = InMemoryOfflineKeyVault()
@@ -29,7 +211,9 @@ struct OfflinePersistenceTests {
 
         let stored = try await store.read(scope: scope)
         #expect(stored?.payload == plaintext)
-        #expect(stored?.isFresh(at: signing.serverTime) == true)
+        #expect(stored?.isFresh(using: clock) == true)
+        clock.advance(by: 24 * 60 * 60)
+        #expect(stored?.isFresh(using: clock) == false)
 
         let otherInstitution = try OfflineSnapshotScope(
             userID: scope.userID,
@@ -432,6 +616,23 @@ struct OfflinePersistenceTests {
             contextRevision: String(repeating: "A", count: 43),
             module: .attendance,
             filters: ["academicPeriodId": "55555555-5555-4555-8555-555555555555"]
+        )
+    }
+
+    private func makeUnfilteredScope(
+        vault: any OfflineKeyVault,
+        module: OfflineAcademicModule
+    ) async throws -> OfflineSnapshotScope {
+        let jwk = try await vault.devicePublicJWK()
+        return try OfflineSnapshotScope(
+            userID: "11111111-1111-4111-8111-111111111111",
+            sessionID: "22222222-2222-4222-8222-222222222222",
+            deviceThumbprint: OfflineGrantVerifier.thumbprint(for: jwk),
+            institutionID: "33333333-3333-4333-8333-333333333333",
+            role: "STUDENT",
+            studentID: "44444444-4444-4444-8444-444444444444",
+            contextRevision: String(repeating: "A", count: 43),
+            module: module
         )
     }
 

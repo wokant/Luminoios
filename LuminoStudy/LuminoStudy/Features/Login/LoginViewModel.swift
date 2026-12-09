@@ -17,12 +17,15 @@ final class LoginViewModel: ObservableObject {
 
     private let repository: any AuthenticationRepository
     private let onAuthenticationChange: AuthenticationChangeHandler
+    private let restoreOfflinePortal: @MainActor () async -> Bool
 
     init(
         repository: any AuthenticationRepository,
+        restoreOfflinePortal: @escaping @MainActor () async -> Bool = { false },
         onAuthenticationChange: @escaping AuthenticationChangeHandler = { _ in }
     ) {
         self.repository = repository
+        self.restoreOfflinePortal = restoreOfflinePortal
         self.onAuthenticationChange = onAuthenticationChange
     }
 
@@ -35,12 +38,21 @@ final class LoginViewModel: ObservableObject {
                 statusIsError = false
             }
         } catch let error as AuthenticationError {
+            if isConnectivityFailure(error), await restoreOfflinePortal() {
+                statusMessage = nil
+                statusIsError = false
+                return
+            }
             statusMessage = error.localizedDescription
             statusIsError = true
         } catch {
             statusMessage = AuthenticationError.networkUnavailable.localizedDescription
             statusIsError = true
         }
+    }
+
+    private func isConnectivityFailure(_ error: AuthenticationError) -> Bool {
+        error == .networkUnavailable || error == .timedOut
     }
 
     func submit() async {
