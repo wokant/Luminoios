@@ -2,6 +2,50 @@
 import CryptoKit
 import Foundation
 
+/// Sends only allowlisted boolean signals to the run-owned loopback proxy.
+/// No claims, identifiers, payloads, tokens, or cryptographic material are sent.
+enum UITestOfflinePersistenceDiagnostics {
+    static let suitePrefix = "com.wokant.LuminoStudy.uitest.offline-context."
+    private static let allowedEventFields: [String: Set<String>] = [
+        "grant_receipt_verified": ["valid", "expectedScope"],
+        "snapshot_save_result": ["processLeaseEnabled", "contextMatches", "expectedScope", "saveSucceeded"],
+        "snapshot_read_result": ["scopeMatched", "authorized", "decryptionSucceeded"],
+        "snapshot_payload_decode": ["payloadDecoded"],
+        "subjects_request_returned": ["requestCancelled", "generationCurrent"],
+        "subjects_view_model_outcome": ["requestReturned", "requestCancelled", "requestFailed", "generationCurrent", "stateApplied"],
+    ]
+
+    static func record(event: String, fields: [String: Bool]) async {
+        let process = ProcessInfo.processInfo
+        guard process.arguments.contains("--ui-test-offline-persistence-diagnostics"),
+              let expectedFields = allowedEventFields[event],
+              Set(fields.keys) == expectedFields,
+              let suiteName = process.environment["LUMINO_UI_TEST_CONTEXT_SUITE"],
+              isSyntheticSuite(suiteName),
+              let runID = process.environment["LUMINO_UI_TEST_RUN_ID"],
+              runID.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil,
+              let endpointString = process.environment["LUMINO_UI_TEST_OFFLINE_DIAGNOSTIC_URL"],
+              let endpoint = URL(string: endpointString),
+              let baseURL = process.environment["LUMINO_API_BASE_URL"].flatMap(URL.init(string:)),
+              endpoint.scheme == "http", endpoint.host == "127.0.0.1",
+              endpoint.port == baseURL.port,
+              endpoint.path == "/__test-controls__/offline-diagnostic/\(runID)" else { return }
+
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 2
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["event": event, "fields": fields], options: [.sortedKeys])
+        guard request.httpBody != nil else { return }
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
+    private static func isSyntheticSuite(_ suiteName: String) -> Bool {
+        guard suiteName.hasPrefix(suitePrefix) else { return false }
+        return UUID(uuidString: String(suiteName.dropFirst(suitePrefix.count))) != nil
+    }
+}
+
 nonisolated struct StaleGradesUITestMonotonicClock: OfflineMonotonicClock {
     private let systemClock = SystemOfflineMonotonicClock()
 
@@ -59,7 +103,11 @@ actor UITestOfflineGrantReceiptSource: OfflineGrantReceiptSource {
             let scope = try await makeScope(module: module, filters: filters, hint: hint)
             let receiptKey = ReceiptKey(module: module, context: hint, filterKey: Self.canonicalFilterKey(filters))
             if let existing = receipts[receiptKey] {
-                try OfflineGrantVerifier().verifyForOfflineUse(existing, expectedScope: scope)
+                _ = try OfflineGrantVerifier().verifyForOfflineUse(existing, expectedScope: scope)
+                await UITestOfflinePersistenceDiagnostics.record(
+                    event: "grant_receipt_verified",
+                    fields: ["valid": true, "expectedScope": true]
+                )
                 return existing
             }
             let now = Int64(Date().timeIntervalSince1970)
@@ -71,8 +119,16 @@ actor UITestOfflineGrantReceiptSource: OfflineGrantReceiptSource {
                 backendIssuedAt: Date(timeIntervalSince1970: TimeInterval(now))
             )
             receipts[receiptKey] = receipt
+            await UITestOfflinePersistenceDiagnostics.record(
+                event: "grant_receipt_verified",
+                fields: ["valid": true, "expectedScope": true]
+            )
             return receipt
         } catch {
+            await UITestOfflinePersistenceDiagnostics.record(
+                event: "grant_receipt_verified",
+                fields: ["valid": false, "expectedScope": false]
+            )
             return nil
         }
     }

@@ -29,17 +29,17 @@ if ([retryScenario, requestedOfflineRelaunchScenario, unauthorizedScenario, stal
   throw new Error('Grades scenarios are mutually exclusive.');
 }
 const selectorMethod = staleSnapshotScenario
-  ? 'testLiveStudentGradesStaleSnapshotIsVisibleAfterOfflineRelaunch'
+  ? 'testLiveStudentGradesStaleSnapshotIsVisibleDuringAuthorizedSession'
   : offlineRelaunchScenario
-    ? 'testLiveStudentGradesEncryptedSnapshotSurvivesOfflineRelaunch'
+    ? 'testLiveStudentGradesEncryptedSnapshotFallsBackDuringAuthorizedSession'
     : unauthorizedScenario
       ? 'testLiveStudentGrades401BlocksCachedSnapshotDuringRefresh'
       : retryScenario
         ? 'testLiveStudentGradesRetryAfterServiceUnavailable'
         : 'testLiveStudentGradesPeriodSelectionFiltersAndCapturesEvidence';
 const selector = `LuminoStudyUITests/LuminoStudyUITests/${selectorMethod}`;
-const scenario = staleSnapshotScenario ? 'grades-stale-offline-relaunch'
-  : offlineRelaunchScenario ? 'grades-encrypted-offline-relaunch'
+const scenario = staleSnapshotScenario ? 'grades-stale-offline-active-session'
+  : offlineRelaunchScenario ? 'grades-encrypted-offline-active-session'
     : unauthorizedScenario ? 'grades-401-cache-gate'
       : retryScenario ? 'grades-503-retry' : 'grades-period-filter';
 const evidenceBase = '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-07';
@@ -96,7 +96,8 @@ function privateWrite(path, contents) {
 function redact(value) {
   let result = String(value ?? '');
   for (const secret of [dbPassword, jwtSecret, fixture?.email, fixture?.password].filter(Boolean)) result = result.split(secret).join('[SYNTHETIC SECRET REDACTED]');
-  return result.replace(/\bLUMINO_MOBILE_TEST_PASSWORD\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_PASSWORD=[REDACTED]')
+  return result.replace(/^.*Type\s+'[^']*'\s+into.*(?:loginEmailField|loginPasswordField).*$/gim, '[LOGIN INPUT ACTION REDACTED]')
+    .replace(/\bLUMINO_MOBILE_TEST_PASSWORD\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_PASSWORD=[REDACTED]')
     .replace(/\bLUMINO_MOBILE_TEST_EMAIL\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_EMAIL=[REDACTED]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[JWT REDACTED]')
@@ -188,11 +189,15 @@ function git(args) { return command('git', args, { cwd: candidateRoot }).stdout.
 function candidateState() {
   const status = command('git', ['status', '--porcelain=v1', '--untracked-files=all'], { cwd: candidateRoot }).stdout.replace(/\r?\n$/, '');
   const allowed = new Set([
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/EncryptedOfflineSnapshotStore.swift',
+    'LuminoStudy/scripts/run-ls-sp01-07-ios-schedule.mjs',
+    'LuminoStudy/scripts/run-ls-sp02-08-ios-attendance.mjs',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantReceiptSource.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGradesCodec.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantVerifier.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceRuntime.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/LuminoStudyApp.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardMapper.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardRemoteRepository.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentGradesOfflineCache.swift',
@@ -202,6 +207,17 @@ function candidateState() {
     'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentAcademicViews.swift',
     'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
+    'LuminoStudy/LuminoStudyTests/OnlineFirstPolicyTests.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginViewModel.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginView.swift',
+    'LuminoStudy/LuminoStudy/Features/Navigation/AppRouter.swift',
+    'LuminoStudy/LuminoStudy/Localization/Localizable.xcstrings',
+    'LuminoStudy/LuminoStudy/ContentView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardViewModel.swift',
+    'LuminoStudy/LuminoStudy/Data/Authentication/PendingMobileLogoutConnectivityMonitor.swift',
+    'LuminoStudy/LuminoStudyTests/PortalContextTests.swift',
+    'LuminoStudy/LuminoStudyTests/StudentDashboardTests.swift',
     'LuminoStudy/LuminoStudyUITests/LuminoStudyUITests.swift',
     'LuminoStudy/scripts/run-ls-sp01-08-ios-grades.mjs',
     'LuminoStudy/scripts/test-support/ls-sp01-08-grades-fixture.mjs',
@@ -302,10 +318,7 @@ function verifyIsolatedNodemailer() {
 
   const packagePath = join(nodeModulesPath, 'nodemailer');
   const restoreManifestPath = resolve(suppliedManifest);
-  const evidenceRoots = [
-    realpathSync(evidenceBase),
-    realpathSync('/Users/leomendez/Documents/Wokant/MD/LuminoStudy/QA-Evidence/Sprint01/iOS/LS-SP01-07'),
-  ];
+  const evidenceRoots = [realpathSync(evidenceBase)];
   if (!evidenceRoots.some((root) => restoreManifestPath.startsWith(`${root}/`)) || realpathSync(restoreManifestPath) !== restoreManifestPath) {
     throw new Error('The dependency restoration manifest is outside the approved evidence root.');
   }
@@ -804,9 +817,9 @@ async function main() {
     const attachmentsManifest = JSON.parse(readFileSync(attachmentManifest, 'utf8'));
     const attachmentRecords = Array.isArray(attachmentsManifest) ? attachmentsManifest.flatMap((entry) => entry.attachments ?? []) : [];
     const expectedScreenshots = staleSnapshotScenario
-      ? ['LS-SP02-07-ios-grades-online-before-relaunch', 'LS-SP02-07-ios-grades-offline-stale-after-process-relaunch']
+      ? ['LS-SP02-07-ios-grades-online-before-offline', 'LS-SP02-07-ios-grades-offline-stale-active-session']
       : offlineRelaunchScenario
-        ? ['LS-SP02-07-ios-grades-online-before-relaunch', 'LS-SP02-07-ios-grades-offline-after-process-relaunch']
+        ? ['LS-SP02-07-ios-grades-online-before-offline', 'LS-SP02-07-ios-grades-offline-active-session']
       : retryScenario
         ? ['LS-SP02-07-ios-grades-loading-period-selected', 'LS-SP01-UI-ios-grades-http-503', 'LS-SP02-07-ios-grades-retry-loading-period-selected', 'LS-SP01-UI-ios-grades-recovered-after-retry']
         : unauthorizedScenario
@@ -829,11 +842,18 @@ async function main() {
     const periodRequest = gradeRequests.find((item) => item.academicPeriodFilterPresent);
     const periodFilterMatchedFixture = Boolean(periodRequest && periodRequest.academicPeriodIdSha256 === sha(fixture.academicPeriodId));
     const offlineControl = events.find((item) => item.normalizedRoute === 'proxy-control-offline' && item.status === 204);
-    const gradeRequestAfterOfflineControl = Boolean(offlineControl && gradeRequests.some((item) => item.sequence > offlineControl.sequence));
+    const onlineControl = events.find((item) => item.normalizedRoute === 'proxy-control-online' && item.status === 204
+      && (!offlineControl || item.sequence > offlineControl.sequence));
+    const offlineWindowGradeRequests = gradeRequests.filter((item) => offlineControl && item.sequence > offlineControl.sequence
+      && (!onlineControl || item.sequence < onlineControl.sequence));
     const offlineTransportDrops = offlineControl
-      ? events.filter((item) => item.sequence > offlineControl.sequence && item.transportUnavailable === true).length
+      ? events.filter((item) => item.sequence > offlineControl.sequence && (!onlineControl || item.sequence < onlineControl.sequence)
+        && item.transportUnavailable === true).length
       : 0;
-    const backendSuccessAfterOfflineControl = Boolean(offlineControl && events.some((item) => item.sequence > offlineControl.sequence && item.status === 200 && item.source === 'synthetic-backend'));
+    const backendSuccessDuringOfflineWindow = Boolean(offlineControl && events.some((item) => item.sequence > offlineControl.sequence
+      && (!onlineControl || item.sequence < onlineControl.sequence) && item.status === 200 && item.source === 'synthetic-backend'));
+    const recoveryGradeRequests = gradeRequests.filter((item) => onlineControl && item.sequence > onlineControl.sequence
+      && item.status === 200 && item.source === 'synthetic-backend');
     const injectedGrades503 = retryScenario && gradeRequests[1]?.source === 'run-owned-proxy-control'
       && gradeRequests[1]?.status === 503 && gradeRequests[1]?.academicPeriodFilterPresent === true;
     const retryHttpSequence = retryScenario && gradeStatuses.length === 3
@@ -858,8 +878,10 @@ async function main() {
       offlineTransportControlObserved: offlineRelaunchScenario ? Boolean(offlineControl) : null,
       syntheticTransportUnavailableObserved: offlineRelaunchScenario ? offlineTransportDrops > 0 : null,
       offlineTransportDrops,
-      backendSuccessAfterOfflineControl,
-      gradeRequestAfterOfflineControl,
+      offlineWindowGradeRequestCount: offlineWindowGradeRequests.length,
+      backendSuccessDuringOfflineWindow,
+      recoveryControlObserved: offlineRelaunchScenario ? Boolean(onlineControl) : null,
+      recoveryGradeHttp200Count: offlineRelaunchScenario ? recoveryGradeRequests.length : null,
       injectedGrades503, retryHttpSequence: retryScenario ? retryHttpSequence : null, gradesSequences: gradeRequests.map((item) => item.sequence),
       unauthorizedRetrySequence: unauthorizedScenario ? unauthorizedRetrySequence : null,
       unauthorizedGradesResponseCount: unauthorizedScenario ? injectedGradesUnauthorizedCount : null,
@@ -869,8 +891,11 @@ async function main() {
     };
     json('focal-assertions.json', result);
     const validGradeEvents = offlineRelaunchScenario
-      ? gradeRequests.length >= 1 && gradeStatuses.every((status) => status === 200) && periodFilterMatchedFixture
-        && Boolean(offlineControl) && offlineTransportDrops > 0 && !backendSuccessAfterOfflineControl && !gradeRequestAfterOfflineControl
+      ? gradeRequests.filter((item) => !offlineControl || item.sequence < offlineControl.sequence).length >= 2
+        && gradeRequests.filter((item) => !offlineControl || item.sequence < offlineControl.sequence).every((item) => item.status === 200)
+        && periodFilterMatchedFixture && Boolean(offlineControl) && offlineTransportDrops > 0
+        && offlineWindowGradeRequests.every((item) => item.transportUnavailable === true)
+        && !backendSuccessDuringOfflineWindow && Boolean(onlineControl) && recoveryGradeRequests.length > 0
       : retryScenario
         ? gradeRequests.length === 3 && retryHttpSequence
         : unauthorizedScenario

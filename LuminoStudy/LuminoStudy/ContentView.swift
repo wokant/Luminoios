@@ -45,13 +45,6 @@ struct ContentView: View {
         )
         let login = LoginViewModel(
             repository: repository,
-            restoreOfflinePortal: { [weak appRouter] in
-                guard let hint = contextPreferenceStore.uniqueSavedContextHint(),
-                      let verified = await OfflinePersistenceRuntime.restoreOfflineAccess(matching: hint) else {
-                    return false
-                }
-                return appRouter?.completeOfflineStartup(verified, matching: hint) == true
-            },
             onAuthenticationChange: { [weak appRouter] snapshot in
                 appRouter?.authenticationDidChange(snapshot)
             }

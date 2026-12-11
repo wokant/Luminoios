@@ -10,9 +10,29 @@ import { fileURLToPath } from 'node:url';
 
 const wireFormatOnly = process.argv.includes('--wire-format-only');
 const diagnoseBackendOnly = wireFormatOnly || process.argv.includes('--diagnose-backend-only');
-const offlineColdStartScenario = process.argv.includes('--offline-cold-start');
+const offlineColdStartScenario = process.argv.includes('--offline-cold-start')
+  || process.argv.includes('--authorized-offline-active-session');
+const onlineFirstStartupScenario = process.argv.includes('--online-first-startup');
 const offlineConnectivityRecoveryScenario = process.argv.includes('--offline-connectivity-recovery');
 const physicalOfflineConnectivityScenario = process.argv.includes('--offline-physical-connectivity');
+const physicalModuleFlags = process.argv.slice(2).filter((argument) => argument === '--physical-module' || argument.startsWith('--physical-module='));
+const physicalModule = physicalModuleFlags[0]?.split('=')[1] ?? null;
+const physicalModuleFixtures = new Map([
+  ['dashboard', 'ls-sp01-07-schedule-fixture.mjs'],
+  ['subjects', 'ls-sp01-07-schedule-fixture.mjs'],
+  ['schedule', 'ls-sp01-07-schedule-fixture.mjs'],
+  ['grades', 'ls-sp01-08-grades-fixture.mjs'],
+  ['attendance', 'ls-sp01-09-attendance-fixture.mjs'],
+]);
+if (physicalModuleFlags.length && (physicalModuleFlags.length !== 1 || !physicalModuleFixtures.has(physicalModule)
+  || physicalModuleFlags[0] !== `--physical-module=${physicalModule}` || !physicalOfflineConnectivityScenario
+  || diagnoseBackendOnly || offlineColdStartScenario || onlineFirstStartupScenario || offlineConnectivityRecoveryScenario
+  || process.argv.includes('--retry-empty'))) {
+  throw new Error('Select exactly one physical recovery module with --offline-physical-connectivity --physical-module=dashboard|subjects|schedule|grades|attendance.');
+}
+const physicalScenario = physicalModule ? `${physicalModule}-real-physical-path-recovery` : 'subjects-schedule-real-physical-path-recovery';
+const physicalTask = physicalModule ? 'LS-SP02 iOS ONLINE-FIRST physical module recovery' : 'LS-SP02-05 iOS encrypted Subjects/Schedule persistence';
+const configuredPhysicalDeviceId = process.env.LUMINO_IOS_PHYSICAL_DEVICE_ID?.trim() || null;
 const suppliedRunId = process.env.LUMINO_LS07_RUN_ID;
 const runId = suppliedRunId ?? randomUUID().replaceAll('-', '');
 if (!/^[a-f0-9]{32}$/.test(runId)) throw new Error('Run ID must be 32 lowercase hexadecimal characters.');
@@ -24,28 +44,28 @@ const backendTsConfig = join(backendRoot, 'tsconfig.json');
 const backendTsNodeRegister = join(backendRoot, 'node_modules/ts-node/register/index.js');
 const backendTsNodeTranspileOnly = true;
 const testFile = join(iosRoot, 'LuminoStudyUITests/LuminoStudyUITests.swift');
-const fixtureScript = join(iosRoot, 'scripts/test-support/ls-sp01-07-schedule-fixture.mjs');
+const fixtureScript = join(iosRoot, 'scripts/test-support', physicalModuleFixtures.get(physicalModule) ?? 'ls-sp01-07-schedule-fixture.mjs');
 const backendEntrypoint = join(iosRoot, 'scripts/test-support/ls-sp01-07-backend-entrypoint.ts');
 const xcodeProject = join(iosRoot, 'LuminoStudy.xcodeproj');
 const sharedScheme = join(xcodeProject, 'xcshareddata/xcschemes/LuminoStudy.xcscheme');
-const deviceId = physicalOfflineConnectivityScenario ? '00008140-001C492C019B801C' : '968274C2-91EC-461B-94BD-5837A9F77CE1';
+const deviceId = physicalOfflineConnectivityScenario ? configuredPhysicalDeviceId : '968274C2-91EC-461B-94BD-5837A9F77CE1';
 const physicalBridgeInterface = 'en0';
 let physicalBridgeAddress = null;
 let physicalBridgeSubnet = null;
 let physicalBridgePeer = null;
 const retryEmptyScenario = process.argv.includes('--retry-empty');
-const selector = offlineColdStartScenario
-  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+const selector = onlineFirstStartupScenario
+  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveStudentOfflineColdStartRequiresOnlineValidation'
+  : offlineColdStartScenario
+  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveSubjectsAndScheduleAreAvailableDuringAuthorizedOfflineSession'
   : physicalOfflineConnectivityScenario
-  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+  ? 'LuminoStudyUITests/LuminoStudyUITests/testLiveSubjectsAndScheduleAreAvailableDuringAuthorizedOfflineSession'
   : offlineConnectivityRecoveryScenario
   ? 'LuminoStudyUITests/LuminoStudyUITests/testSubjectsScheduleRefreshAfterRealSimulatorWiFiRecovery'
   : retryEmptyScenario
   ? 'LuminoStudyUITests/LuminoStudyUITests/testScheduleInterfaceMatrixAndLiveRetryToEmptyState'
   : 'LuminoStudyUITests/LuminoStudyUITests/testLiveStudentScheduleScreenUsesRealMobileSessionAndCapturesEvidence';
-const evidenceBase = wireFormatOnly || offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario
-  ? '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-05'
-  : '/Users/leomendez/Documents/Wokant/MD/LuminoStudy/QA-Evidence/Sprint01/iOS/LS-SP01-07';
+const evidenceBase = '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-05';
 const evidence = join(evidenceBase, runId);
 const derivedData = join(evidence, 'DerivedData');
 const xcresult = join(evidence, 'schedule-ui-tests.xcresult');
@@ -64,6 +84,32 @@ const labels = { 'com.lumino.ls07.run': runId, 'com.lumino.ls07.database': datab
 const startedAt = new Date().toISOString();
 const preflightOnly = process.argv.includes('--preflight-only');
 const events = [];
+const physicalModuleBoundaries = { offlineInstruction: null, restoreInstruction: null, uiRecovered: null };
+const offlineDiagnosticEvents = [];
+const offlineDiagnosticFields = {
+  grant_receipt_verified: ['valid', 'expectedScope'],
+  snapshot_save_result: ['processLeaseEnabled', 'contextMatches', 'expectedScope', 'saveSucceeded'],
+  snapshot_read_result: ['scopeMatched', 'authorized', 'decryptionSucceeded'],
+  snapshot_payload_decode: ['payloadDecoded'],
+  subjects_request_returned: ['requestCancelled', 'generationCurrent'],
+  subjects_view_model_outcome: ['requestReturned', 'requestCancelled', 'requestFailed', 'generationCurrent', 'stateApplied'],
+};
+function parseOfflineDiagnosticBody(body) {
+  if (!Buffer.isBuffer(body) || body.length === 0 || body.length > 1024) return null;
+  let message;
+  try { message = JSON.parse(body.toString('utf8')); } catch { return null; }
+  const event = typeof message?.event === 'string' ? message.event : '';
+  const requiredFields = offlineDiagnosticFields[event];
+  const fields = message?.fields;
+  const fieldNames = fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.keys(fields).sort() : [];
+  const expectedFieldNames = requiredFields ? [...requiredFields].sort() : [];
+  const valid = requiredFields !== undefined
+    && JSON.stringify(fieldNames) === JSON.stringify(expectedFieldNames)
+    && Object.values(fields).every((value) => typeof value === 'boolean')
+    && message && typeof message === 'object' && !Array.isArray(message)
+    && Object.keys(message).sort().join(',') === 'event,fields';
+  return valid ? { event, fields } : null;
+}
 const bridgeTransportEvents = [];
 let containerId = '';
 let dbPort = 0;
@@ -245,6 +291,9 @@ function explicitDeviceLockState(value) {
 }
 function verifyPhysicalDeviceReadiness(phase) {
   if (!physicalOfflineConnectivityScenario) return null;
+  if (!configuredPhysicalDeviceId || !/^[0-9A-Fa-f-]{20,40}$/.test(configuredPhysicalDeviceId)) {
+    throw new Error('Set LUMINO_IOS_PHYSICAL_DEVICE_ID to the Owner-authorized physical iPhone UDID; no services or bridge will start.');
+  }
   let xcodeDevice = null;
   let lockState = 'UNKNOWN';
   let devicectlQuerySucceeded = false;
@@ -290,6 +339,8 @@ function git(args) { return command('git', args, { cwd: candidateRoot }).stdout.
 function candidateState() {
   const status = command('git', ['status', '--porcelain=v1', '--untracked-files=all'], { cwd: candidateRoot }).stdout.replace(/\r?\n$/, '');
   const allowed = new Set([
+    'LuminoStudy/scripts/run-ls-sp01-08-ios-grades.mjs',
+    'LuminoStudy/scripts/run-ls-sp02-08-ios-attendance.mjs',
     'LuminoStudy/LuminoStudyUITests/LuminoStudyUITests.swift',
     'LuminoStudy/scripts/run-ls-sp01-07-ios-schedule.mjs',
     'LuminoStudy/LuminoStudy/Networking/HTTP/HTTPClient.swift',
@@ -302,12 +353,19 @@ function candidateState() {
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineSubjectsScheduleCodec.swift',
     'LuminoStudy/LuminoStudy/Domain/OfflinePersistence/OfflinePersistenceTypes.swift',
     'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
+    'LuminoStudy/LuminoStudyTests/StudentDashboardTests.swift',
     'LuminoStudy/LuminoStudy/Data/Authentication/PortalContextPreferenceStore.swift',
     'LuminoStudy/LuminoStudy/Domain/StudentDashboard/StudentDashboard.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardRemoteRepository.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardViewModel.swift',
     'LuminoStudy/LuminoStudy/Features/Navigation/AppRouter.swift',
     'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
     'LuminoStudy/LuminoStudy/Features/Login/LoginViewModel.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginView.swift',
+    'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantVerifier.swift',
+    'LuminoStudy/LuminoStudy/Data/Authentication/PendingMobileLogoutConnectivityMonitor.swift',
+    'LuminoStudy/LuminoStudyTests/OnlineFirstPolicyTests.swift',
     'LuminoStudy/LuminoStudy/ContentView.swift',
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardViewModel.swift',
@@ -315,6 +373,20 @@ function candidateState() {
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantReceiptSource.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
     'LuminoStudy/LuminoStudy/Localization/Localizable.xcstrings',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/EncryptedOfflineSnapshotStore.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceRuntime.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/Domain/OfflinePersistence/OfflinePersistenceTypes.swift',
+    'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
+    'LuminoStudy/LuminoStudyTests/PortalContextTests.swift',
+    'LuminoStudy/LuminoStudy/Features/Navigation/AppRouter.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantVerifier.swift',
+    'LuminoStudy/LuminoStudy/Data/Authentication/PendingMobileLogoutConnectivityMonitor.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginView.swift',
+    'LuminoStudy/LuminoStudy/Features/Portals/PortalShellView.swift',
+    'LuminoStudy/LuminoStudy/LuminoStudyApp.swift',
+    'LuminoStudy/LuminoStudyTests/OnlineFirstPolicyTests.swift',
   ]);
   const paths = status.split('\n').filter(Boolean).map((line) => line.slice(3));
   const unexpected = paths.filter((path) => !allowed.has(path));
@@ -659,10 +731,12 @@ async function preflight() {
     && testActionSource.includes('BlueprintName="LuminoStudyUITests"');
   const schemeContainsCredentialVariables = /<EnvironmentVariable\b[^>]*key="LUMINO_MOBILE_TEST_(?:BASE_URL|EMAIL|PASSWORD)"/.test(testActionSource);
   if (!schemeContainsUiTests || schemeContainsCredentialVariables) throw new Error('The shared TestAction target or credential-variable policy failed static verification.');
-  const selectorMethod = offlineColdStartScenario
-    ? 'testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+  const selectorMethod = onlineFirstStartupScenario
+    ? 'testLiveStudentOfflineColdStartRequiresOnlineValidation'
+    : offlineColdStartScenario
+    ? 'testLiveSubjectsAndScheduleAreAvailableDuringAuthorizedOfflineSession'
     : physicalOfflineConnectivityScenario
-    ? 'testLiveSubjectsAndScheduleAreAvailableAfterAuthorizedOfflineColdStart'
+    ? 'testLiveSubjectsAndScheduleAreAvailableDuringAuthorizedOfflineSession'
     : offlineConnectivityRecoveryScenario
     ? 'testSubjectsScheduleRefreshAfterRealSimulatorWiFiRecovery'
     : retryEmptyScenario
@@ -743,8 +817,8 @@ async function preflight() {
   ];
   const state = {
     runId, startedAt,
-    task: offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS encrypted Subjects/Schedule persistence' : 'LS-SP01-07 iOS Horarios only',
-    scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', candidate: candidateState(),
+    task: onlineFirstStartupScenario || offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario ? physicalTask : 'LS-SP01-07 iOS Horarios only',
+    scenario: physicalOfflineConnectivityScenario ? physicalScenario : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : onlineFirstStartupScenario ? 'online-first-startup-requires-validation' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-active-session' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', candidate: candidateState(),
     isolatedDependency: isolatedNodemailer.metadata,
     backend: {
       repositoryHead: command('git', ['rev-parse', 'HEAD'], { cwd: backendRepo }).stdout.trim(),
@@ -756,12 +830,12 @@ async function preflight() {
       migrationCount: migrationDirs.length, migrationHashes: migrationDirs.map((entry) => ({ name: entry.name, sha256: fileSha(join(migrations, entry.name, 'migration.sql')) })),
       postgresqlImage: image, postgresqlImageId: imageInfo.stdout.trim(), backendStatus: backendStatus.split('\n').filter(Boolean), noBackendBuildOrDependencyInstall: true,
     },
-    xcode: { project: 'LuminoStudy.xcodeproj', scheme: 'LuminoStudy', sharedSchemeSha256: fileSha(sharedScheme), testActionContainsUITests: schemeContainsUiTests, schemeCredentialVariablesAbsent: !schemeContainsCredentialVariables, credentialDelivery: 'temporary xctestrun copy at generated Products location', selector, selectorCount: count, deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : offlineColdStartScenario || offlineConnectivityRecoveryScenario ? 'existing authorized simulator' : deviceId, destinationListedByXcode, destinationSource: 'existing authorized Xcode destination', derivedDataPath: relative(evidence, derivedData), privateNetworkBridge: privateNetworkPreflight },
+    xcode: { project: 'LuminoStudy.xcodeproj', scheme: 'LuminoStudy', sharedSchemeSha256: fileSha(sharedScheme), testActionContainsUITests: schemeContainsUiTests, schemeCredentialVariablesAbsent: !schemeContainsCredentialVariables, credentialDelivery: 'temporary xctestrun copy at generated Products location', selector, selectorCount: count, deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : onlineFirstStartupScenario || offlineColdStartScenario || offlineConnectivityRecoveryScenario ? 'existing authorized simulator' : deviceId, destinationListedByXcode, destinationSource: 'existing authorized Xcode destination', derivedDataPath: relative(evidence, derivedData), privateNetworkBridge: privateNetworkPreflight },
     physicalDeviceChecks,
     excludedPorts: [...excludedPorts], noHistoricalContainersInspected: true,
   };
   json('initial-context-manifest.json', state);
-  json('preflight.json', { runId, result: 'PASS', scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', nodeVersion, selectorCount: count, xcodeDestination: physicalOfflineConnectivityScenario ? 'authorized physical device (identifier omitted)' : offlineColdStartScenario || offlineConnectivityRecoveryScenario ? 'existing authorized simulator' : 'Device Hub', destinationListedByXcode, schemeDiscovered: true, backendSourceClean: true, generatedSchemaMatches: true, postgresqlImageAvailable: true, isolatedDependency: isolatedNodemailer.metadata, backendTranspileOnly: backendTsNodeTranspileOnly, emitDecoratorMetadata, privateNetworkBridge: privateNetworkPreflight, noDownloads: true });
+  json('preflight.json', { runId, result: 'PASS', scenario: physicalOfflineConnectivityScenario ? physicalScenario : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : onlineFirstStartupScenario ? 'online-first-startup-requires-validation' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-active-session' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', nodeVersion, selectorCount: count, xcodeDestination: physicalOfflineConnectivityScenario ? 'authorized physical device (identifier omitted)' : onlineFirstStartupScenario || offlineColdStartScenario || offlineConnectivityRecoveryScenario ? 'existing authorized simulator' : 'Device Hub', destinationListedByXcode, schemeDiscovered: true, backendSourceClean: true, generatedSchemaMatches: true, postgresqlImageAvailable: true, isolatedDependency: isolatedNodemailer.metadata, backendTranspileOnly: backendTsNodeTranspileOnly, emitDecoratorMetadata, privateNetworkBridge: privateNetworkPreflight, noDownloads: true });
   isolatedDependency = isolatedNodemailer;
   return state;
 }
@@ -810,13 +884,25 @@ async function waitForBackend() {
   throw new Error('Backend source did not answer its loopback readiness request.');
 }
 const auditedRoutes = new Set(['POST /auth/mobile/login', 'GET /auth/me', 'GET /student-portal/dashboard', 'GET /student-portal/subjects', 'GET /student-portal/schedule']);
+const physicalModuleRoute = physicalModule ? `GET /student-portal/${physicalModule}` : null;
+if (physicalModuleRoute) auditedRoutes.add(physicalModuleRoute);
 function route(method, url) {
   const path = new URL(url, 'http://127.0.0.1').pathname.replace(/^\/api\/v1/, '');
   const candidate = `${method} ${path}`;
   return auditedRoutes.has(candidate) ? candidate : 'unclassified';
 }
 function persistEvents() {
-  json('http-events.json', { runId, fields: ['sequence', 'method', 'normalizedRoute', 'status', 'elapsedMs', 'source'], events });
+  const fields = ['sequence', 'method', 'normalizedRoute', 'status', 'elapsedMs', 'source'];
+  if (physicalModule) fields.push('requestPhase', 'fixturePeriodMatched');
+  json('http-events.json', { runId, fields, events });
+}
+function persistOfflineDiagnosticEvents() {
+  json('offline-diagnostics.json', {
+    runId,
+    schema: 'lumino-offline-diagnostic-v1',
+    fields: ['sequence', 'event', 'fields'],
+    events: offlineDiagnosticEvents,
+  });
 }
 function persistBridgeTransportEvents() {
   json('bridge-transport-events.json', {
@@ -824,6 +910,24 @@ function persistBridgeTransportEvents() {
     fields: ['sequence', 'phase', 'privatePeer', 'errorCode'],
     events: bridgeTransportEvents,
   });
+}
+function verifyPhysicalModuleAudit(module, fixturePeriodId, boundaries, httpEvents) {
+  const { offlineInstruction, restoreInstruction, uiRecovered } = boundaries;
+  const ordered = Number.isInteger(offlineInstruction) && Number.isInteger(restoreInstruction)
+    && Number.isInteger(uiRecovered) && offlineInstruction <= restoreInstruction && restoreInstruction < uiRecovered;
+  const successful = httpEvents.filter((event) => event.source === 'synthetic-backend' && event.status >= 200 && event.status < 300);
+  const moduleRoute = `GET /student-portal/${module}`;
+  const isModuleResponse = (event) => event.normalizedRoute === moduleRoute && (!fixturePeriodId || event.fixturePeriodMatched);
+  const baseline = successful.find((event) => event.requestPhase === 'online-baseline'
+    && event.sequence <= offlineInstruction && isModuleResponse(event));
+  const restorationEvents = successful.filter((event) => event.requestPhase === 'during-restoration'
+    && event.sequence > restoreInstruction && event.sequence <= uiRecovered);
+  const revalidation = restorationEvents.find((event) => event.normalizedRoute === 'GET /auth/me');
+  const recovered = revalidation && restorationEvents.find((event) => event.sequence > revalidation.sequence && isModuleResponse(event));
+  return {
+    module, boundaries, baseline: baseline?.sequence ?? null, revalidation: revalidation?.sequence ?? null,
+    recovery: recovered?.sequence ?? null, verified: ordered && Boolean(baseline && recovered),
+  };
 }
 function startProxy() {
   const handleRequest = async (input, output) => {
@@ -848,14 +952,39 @@ function startProxy() {
       if (physicalBridgePeer === null) physicalBridgePeer = peerAddress;
     }
     const requestPath = new URL(input.url ?? '/', 'http://127.0.0.1').pathname;
-    if (offlineColdStartScenario && input.method === 'POST' && requestPath === '/__test-controls__/offline') {
+    if (offlineColdStartScenario && input.method === 'POST'
+      && requestPath === `/__test-controls__/offline-diagnostic/${runId}`) {
+      const chunks = [];
+      let bodyBytes = 0;
+      for await (const chunk of input) {
+        bodyBytes += chunk.length;
+        if (bodyBytes > 1024) {
+          output.writeHead(413, { 'cache-control': 'no-store' });
+          output.end();
+          return;
+        }
+        chunks.push(chunk);
+      }
+      const message = parseOfflineDiagnosticBody(Buffer.concat(chunks));
+      if (!message || offlineDiagnosticEvents.length >= 64) {
+        output.writeHead(400, { 'cache-control': 'no-store' });
+        output.end();
+        return;
+      }
+      offlineDiagnosticEvents.push({ sequence: offlineDiagnosticEvents.length + 1, receivedAt: new Date().toISOString(), event: message.event, fields: message.fields });
+      persistOfflineDiagnosticEvents();
+      output.writeHead(204, { 'cache-control': 'no-store' });
+      output.end();
+      return;
+    }
+    if ((offlineColdStartScenario || onlineFirstStartupScenario) && input.method === 'POST' && requestPath === '/__test-controls__/offline') {
       proxyAvailable = false;
       input.resume();
       output.writeHead(204, { 'cache-control': 'no-store' });
       output.end();
       return;
     }
-    if (offlineColdStartScenario && input.method === 'POST' && requestPath === '/__test-controls__/online') {
+    if ((offlineColdStartScenario || onlineFirstStartupScenario) && input.method === 'POST' && requestPath === '/__test-controls__/online') {
       proxyAvailable = true;
       input.resume();
       output.writeHead(204, { 'cache-control': 'no-store' });
@@ -863,6 +992,14 @@ function startProxy() {
       return;
     }
     const normalizedRoute = route(input.method ?? 'UNKNOWN', input.url ?? '/');
+    const moduleAudit = physicalModule ? {
+      requestPhase: physicalModuleBoundaries.uiRecovered !== null ? 'after-ui-recovery'
+        : physicalModuleBoundaries.restoreInstruction !== null ? 'during-restoration'
+        : physicalModuleBoundaries.offlineInstruction !== null ? 'after-offline-instruction' : 'online-baseline',
+      fixturePeriodMatched: normalizedRoute === physicalModuleRoute && fixture?.academicPeriodId
+        ? new URL(input.url ?? '/', 'http://127.0.0.1').searchParams.get('academicPeriodId') === fixture.academicPeriodId
+        : null,
+    } : {};
     if (!proxyAvailable) {
       input.resume();
       output.destroy();
@@ -889,7 +1026,7 @@ function startProxy() {
       output.writeHead(response.statusCode ?? 502, response.headers);
       response.pipe(output);
       response.once('end', () => {
-        events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: response.statusCode ?? 502, source: 'synthetic-backend', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000 });
+        events.push({ sequence: events.length + 1, method: input.method, normalizedRoute, status: response.statusCode ?? 502, source: 'synthetic-backend', elapsedMs: Number(process.hrtime.bigint() - started) / 1_000_000, ...moduleAudit });
         persistEvents();
       });
     });
@@ -953,7 +1090,23 @@ async function runXcodebuild(args, logPath, env = safeEnv()) {
       const lines = buffers[stream].split(/\r?\n/); buffers[stream] = lines.pop() ?? '';
       for (const line of lines) {
         writeFileSync(logPath, `[${stream}] ${redact(line)}\n`, { encoding: 'utf8', flag: 'a', mode: 0o600 });
-        if (physicalOfflineConnectivityScenario && line.includes('LS-SP02-05 OWNER ACTION: enable Airplane Mode and confirm Wi-Fi is off; keep it enabled until populated offline Subjects and Schedule are visible.')) {
+        if (physicalModule && line.includes(`LS-SP02 PHYSICAL OWNER OFFLINE: ${physicalModule}`)) {
+          const baseline = verifyPhysicalModuleAudit(physicalModule, fixture.academicPeriodId, {
+            ...physicalModuleBoundaries, offlineInstruction: events.length,
+          }, events).baseline;
+          if (!baseline) {
+            process.stderr.write(`Preflight (${physicalModule}): data did not reach an audited online baseline; leave Wi-Fi enabled.\n`);
+            child.kill('SIGTERM');
+            continue;
+          }
+          physicalModuleBoundaries.offlineInstruction ??= events.length;
+          process.stdout.write(`ACCIÓN DEL OWNER (${physicalModule}): activa Modo avión, confirma que Wi-Fi esté apagado y cierra Control Center dejando Lumino Study visible.\n`);
+        } else if (physicalModule && line.includes(`LS-SP02 PHYSICAL OWNER RESTORE: ${physicalModule}`)) {
+          physicalModuleBoundaries.restoreInstruction ??= events.length;
+          process.stdout.write(`ACCIÓN DEL OWNER (${physicalModule}): desactiva Modo avión, activa Wi-Fi y cierra Control Center. Deja Lumino Study en la misma vista.\n`);
+        } else if (physicalModule && line.includes(`LS-SP02 PHYSICAL UI RECOVERED: ${physicalModule}`)) {
+          physicalModuleBoundaries.uiRecovered ??= events.length;
+        } else if (physicalOfflineConnectivityScenario && line.includes('LS-SP02-05 OWNER ACTION: enable Airplane Mode and confirm Wi-Fi is off; keep it enabled until populated offline Subjects and Schedule are visible.')) {
           process.stdout.write('ACCIÓN DEL OWNER: activa Modo avión y confirma que Wi-Fi esté apagado; mantenlo así hasta ver Asignaturas y Horario offline poblados.\n');
         } else if (physicalOfflineConnectivityScenario && line.includes('LS-SP02-05 OWNER ACTION: allow Lumino Study to access the local network in the iOS prompt.')) {
           process.stdout.write('ACCIÓN DEL OWNER: en el aviso de iOS, permite a Lumino Study acceder a la red local.\n');
@@ -970,6 +1123,9 @@ async function runXcodebuild(args, logPath, env = safeEnv()) {
       clearTimeout(timer);
       for (const stream of ['stdout', 'stderr']) if (buffers[stream]) writeFileSync(logPath, `[${stream}] ${redact(buffers[stream])}\n`, { encoding: 'utf8', flag: 'a', mode: 0o600 });
       chmodSync(logPath, 0o600);
+      if (physicalModule && physicalModuleBoundaries.offlineInstruction !== null && physicalModuleBoundaries.uiRecovered === null) {
+        process.stdout.write(`ACCIÓN DEL OWNER (${physicalModule}): prueba interrumpida. Restaura Wi-Fi y cierra Control Center.\n`);
+      }
       done({ code, signal });
     });
   });
@@ -1081,12 +1237,19 @@ async function main() {
     json('migration-result.json', { runId, exitCode: migration.status, outputSha256: sha(redact(migration.stdout + migration.stderr)) });
     stage = 'FIXTURE_SETUP';
     fixture = JSON.parse(command(process.execPath, [fixtureScript], { cwd: candidateRoot, env: safeEnv({ DATABASE_URL: url, LUMINO_BACKEND_ROOT: backendRoot, LUMINO_EXPECTED_DATABASE: database, LUMINO_EXPECTED_DATABASE_USER: database, LUMINO_LS07_SCHEDULE_SCENARIO: retryEmptyScenario ? 'empty-after-retry' : 'populated' }), timeout: 180_000 }).stdout);
-    const now = civilDate(new Date(), fixture.schoolTimezone);
-    json('fixture-summary.json', {
+    if ((physicalModule === 'grades' || physicalModule === 'attendance') && !fixture.academicPeriodId) {
+      throw new Error('The selected synthetic fixture did not provide its academic period.');
+    }
+    json('fixture-summary.json', fixture.schoolTimezone ? {
       runId, account: 'unique synthetic credentials held in memory only', student: fixture.studentLabel,
       subject: fixture.subjectLabel, room: fixture.roomLabel, timezone: fixture.schoolTimezone,
       weekDayISO: fixture.dayOfWeek, startsAtCivil: fixture.startsAtCivil, endsAtCivil: fixture.endsAtCivil,
-      civilDateAtRun: now, weeklyDayAndCivilTimesOnly: true, scheduleScenario: fixture.scheduleScenario,
+      civilDateAtRun: civilDate(new Date(), fixture.schoolTimezone), weeklyDayAndCivilTimesOnly: true, scheduleScenario: fixture.scheduleScenario,
+      physicalModule,
+    } : {
+      runId, account: 'unique synthetic credentials held in memory only', physicalModule,
+      fixture: basename(fixtureScript), fixtureSha256: fileSha(fixtureScript),
+      school: fixture.schoolLabel, academicPeriod: fixture.academicPeriodLabel,
     });
 
     stage = 'BACKEND_STARTUP';
@@ -1164,12 +1327,17 @@ async function main() {
         : `http://127.0.0.1:${proxyPort}/api/v1`,
       LUMINO_MOBILE_TEST_EMAIL: fixture.email,
       LUMINO_MOBILE_TEST_PASSWORD: fixture.password,
+      ...(offlineColdStartScenario ? {
+        LUMINO_UI_TEST_RUN_ID: runId,
+        LUMINO_UI_TEST_OFFLINE_DIAGNOSTIC_URL: `http://127.0.0.1:${proxyPort}/__test-controls__/offline-diagnostic/${runId}`,
+      } : {}),
       ...(physicalOfflineConnectivityScenario ? {
         LUMINO_UI_TEST_TLS_HOST: physicalBridgeAddress,
         LUMINO_UI_TEST_TLS_PORT: String(proxyPort),
         LUMINO_UI_TEST_TLS_CA_PEM_BASE64: bridgeCaBase64,
         LUMINO_UI_TEST_BRIDGE_TOKEN: bridgeSecret,
       } : {}),
+      ...(physicalModule ? { LUMINO_UI_TEST_PHYSICAL_MODULE: physicalModule } : {}),
     };
     testEnvironment.LUMINO_UI_TEST_INJECTED_KEYS = Object.keys(testEnvironment).join(',');
     const xctestrunProof = createSecretXctestrunCopy(sourceXctestrun, productsPath, testEnvironment);
@@ -1206,11 +1374,22 @@ async function main() {
     if (!existsSync(attachmentManifest)) throw new Error('Schedule screenshot manifest is missing.');
     const attachmentsManifest = JSON.parse(readFileSync(attachmentManifest, 'utf8'));
     const attachmentRecords = Array.isArray(attachmentsManifest) ? attachmentsManifest.flatMap((entry) => entry.attachments ?? []) : [];
-    const expectedScreenshots = physicalOfflineConnectivityScenario
+    const expectedScreenshots = physicalModule
+      ? ['online', 'offline', 'reconnected'].map((phase) => `LS-SP02-ios-physical-${physicalModule}-${phase}`)
+      : onlineFirstStartupScenario
       ? [
+          'LS-SP02-ios-expired-lease-hidden-before-foreground-maintenance',
+          'LS-SP02-ios-online-first-cold-start-gated',
+          'LS-SP02-ios-online-first-cold-start-revalidated',
+        ]
+      : physicalOfflineConnectivityScenario
+      ? [
+          'LS-SP02-06-ios-dashboard-online-stored',
           'LS-SP02-05-ios-schedule-online', 'LS-SP02-05-ios-subjects-online',
-          'LS-SP02-05-ios-subjects-offline-cold-start', 'LS-SP02-05-ios-schedule-offline-cold-start',
-          'LS-SP02-05-ios-subjects-reconnected', 'LS-SP02-05-ios-schedule-reconnected',
+          'LS-SP02-06-ios-dashboard-offline-active-session',
+          'LS-SP02-05-ios-subjects-offline-active-session', 'LS-SP02-05-ios-schedule-offline-active-session',
+          'LS-SP02-06-ios-dashboard-offline-active-session',
+          'LS-SP02-06-ios-dashboard-reconnected',
         ]
       : offlineConnectivityRecoveryScenario
       ? [
@@ -1220,7 +1399,7 @@ async function main() {
       : offlineColdStartScenario
       ? [
           'LS-SP02-05-ios-schedule-online', 'LS-SP02-05-ios-subjects-online',
-          'LS-SP02-05-ios-subjects-offline-cold-start', 'LS-SP02-05-ios-schedule-offline-cold-start',
+          'LS-SP02-05-ios-subjects-offline-active-session', 'LS-SP02-05-ios-schedule-offline-active-session',
           'LS-SP02-05-ios-subjects-reconnected',
         ]
       : retryEmptyScenario
@@ -1231,12 +1410,22 @@ async function main() {
           'LS-SP01-UI-ios-schedule-empty-after-retry',
         ]
       : ['LS-SP01-UI-ios-schedule'];
-    const attachmentNames = attachmentRecords.map((entry) => String(entry.suggestedHumanReadableName ?? '').replace(/_\d+_[0-9A-F-]+\.png$/i, ''));
-    if (pngs.length !== expectedScreenshots.length || expectedScreenshots.some((name) => !attachmentNames.includes(name))) {
+    const pngAttachmentNames = attachmentRecords
+      .map((entry) => String(entry.suggestedHumanReadableName ?? ''))
+      .filter((name) => /\.png$/i.test(name))
+      .map((name) => name.replace(/_\d+_[0-9A-F-]+\.png$/i, ''));
+    const countNames = (names) => names.reduce((counts, name) => counts.set(name, (counts.get(name) ?? 0) + 1), new Map());
+    const expectedScreenshotCounts = countNames(expectedScreenshots);
+    const actualScreenshotCounts = countNames(pngAttachmentNames);
+    const screenshotNamesMatch = pngs.length === expectedScreenshots.length
+      && pngAttachmentNames.length === expectedScreenshots.length
+      && actualScreenshotCounts.size === expectedScreenshotCounts.size
+      && [...expectedScreenshotCounts].every(([name, count]) => actualScreenshotCounts.get(name) === count);
+    if (!screenshotNamesMatch) {
       throw new Error('Schedule visual evidence is missing or ambiguous.');
     }
     const screenshotEvidence = pngs.map((path) => ({ path: relative(evidence, path), sha256: fileSha(path) }));
-    json('screenshot-evidence.json', offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario
+    json('screenshot-evidence.json', onlineFirstStartupScenario || offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario
       ? { runId, screenshots: screenshotEvidence, attachmentManifestSha256: fileSha(attachmentManifest) }
       : retryEmptyScenario
       ? { runId, screenshots: screenshotEvidence, attachmentManifestSha256: fileSha(attachmentManifest) }
@@ -1246,6 +1435,7 @@ async function main() {
     const login = events.some((item) => item.normalizedRoute === 'POST /auth/mobile/login' && item.status === 200);
     const dashboard = events.some((item) => item.normalizedRoute === 'GET /student-portal/dashboard' && item.status === 200);
     const schedules = events.filter((item) => item.normalizedRoute === 'GET /student-portal/schedule');
+    const dashboards = events.filter((item) => item.normalizedRoute === 'GET /student-portal/dashboard' && item.status === 200);
     const retryStatuses = schedules.map((item) => item.status);
     const injectedSchedule503 = retryEmptyScenario && schedules[0]?.source === 'run-owned-proxy-control';
     const retryHttpSequence = retryEmptyScenario && retryStatuses.length === 2 && retryStatuses[0] === 503 && retryStatuses[1] === 200
@@ -1264,25 +1454,28 @@ async function main() {
       : [];
     const physicalRevalidation = physicalRevalidationCandidates.find((item, index) => {
       const nextRevalidationSequence = physicalRevalidationCandidates[index + 1]?.sequence ?? Number.MAX_SAFE_INTEGER;
-      return [...subjects, ...schedules].some((requestEvent) => requestEvent.sequence > item.sequence
-        && requestEvent.sequence < nextRevalidationSequence && requestEvent.status === 200);
+      return dashboards.some((requestEvent) => requestEvent.sequence > item.sequence
+        && requestEvent.sequence < nextRevalidationSequence);
     }) ?? null;
     const nextPhysicalRevalidationSequence = physicalRevalidation
       ? physicalRevalidationCandidates.find((item) => item.sequence > physicalRevalidation.sequence)?.sequence ?? Number.MAX_SAFE_INTEGER
       : Number.MAX_SAFE_INTEGER;
-    const subjectsAfterPhysicalRevalidation = physicalRevalidation
-      ? subjects.filter((item) => item.sequence > physicalRevalidation.sequence
-        && item.sequence < nextPhysicalRevalidationSequence && item.status === 200)
-      : [];
-    const schedulesAfterPhysicalRevalidation = physicalRevalidation
-      ? schedules.filter((item) => item.sequence > physicalRevalidation.sequence
-        && item.sequence < nextPhysicalRevalidationSequence && item.status === 200)
+    const subjectsBeforePhysicalRevalidation = physicalRevalidation
+      ? subjects.some((item) => item.sequence < physicalRevalidation.sequence && item.status === 200)
+      : false;
+    const schedulesBeforePhysicalRevalidation = physicalRevalidation
+      ? schedules.some((item) => item.sequence < physicalRevalidation.sequence && item.status === 200)
+      : false;
+    const dashboardsAfterPhysicalRevalidation = physicalRevalidation
+      ? dashboards.filter((item) => item.sequence > physicalRevalidation.sequence
+        && item.sequence < nextPhysicalRevalidationSequence)
       : [];
     const physicalConnectivityRecoveryVerified = physicalOfflineConnectivityScenario
       && testSummary.total === 1 && testSummary.passed === 1 && testSummary.failed === 0
       && login && dashboard && authMeEvents.length >= 2
-      && subjectsAfterPhysicalRevalidation.length >= 1
-      && schedulesAfterPhysicalRevalidation.length >= 1;
+      && subjectsBeforePhysicalRevalidation
+      && schedulesBeforePhysicalRevalidation
+      && dashboardsAfterPhysicalRevalidation.length >= 1;
     const connectivityRevalidation = offlineConnectivityRecoveryScenario
       ? authMeEvents.length >= 2
         ? subjects.filter((item) => item.sequence > authMeEvents.at(-1).sequence && item.status === 200)
@@ -1297,25 +1490,41 @@ async function main() {
     const subjectsAfterRecovery = reconnectAuthMe
       ? subjects.filter((item) => item.sequence > reconnectAuthMe.sequence && item.status === 200)
       : [];
+    const subjectsAfterOfflineTransport = offlineTransportEvent
+      ? subjects.filter((item) => item.sequence > offlineTransportEvent.sequence && item.status === 200)
+      : [];
+    const subjectsHttp200BeforeOffline = offlineTransportEvent
+      ? subjects.some((item) => item.sequence < offlineTransportEvent.sequence && item.status === 200)
+      : false;
     const reconnectRefreshVerified = offlineColdStartScenario
-      && subjects.length === 2
-      && subjects.every((item) => item.status === 200)
+      && testSummary.total === 1 && testSummary.passed === 1 && testSummary.failed === 0
+      && subjectsHttp200BeforeOffline
       && Boolean(offlineTransportEvent)
-      && Boolean(reconnectAuthMe)
-      && subjectsAfterRecovery.length === 1
-      && subjects.filter((item) => item.sequence > offlineTransportEvent.sequence && item.status === 200).length === 1;
+      && subjectsAfterOfflineTransport.length >= 1;
+    const startupAuthorizationRevalidation = events.find((item) => item.sequence > (offlineTransportEvent?.sequence ?? Number.MAX_SAFE_INTEGER)
+      && item.status === 200 && item.normalizedRoute.startsWith('GET /auth/')) ?? null;
+    const startupOnlineRevalidation = onlineFirstStartupScenario
+      && testSummary.total === 1 && testSummary.passed === 1 && testSummary.failed === 0
+      && Boolean(offlineTransportEvent) && Boolean(startupAuthorizationRevalidation)
+      && dashboards.some((item) => item.sequence > startupAuthorizationRevalidation.sequence);
+    const moduleRecovery = physicalModule
+      ? verifyPhysicalModuleAudit(physicalModule, fixture.academicPeriodId, physicalModuleBoundaries, events)
+      : null;
     result = {
-      runId, scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', loginHttp200: login, dashboardHttp200: dashboard,
+      runId, scenario: physicalOfflineConnectivityScenario ? physicalScenario : onlineFirstStartupScenario ? 'online-first-startup-requires-validation' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-active-session' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated', loginHttp200: login, dashboardHttp200: dashboard,
+      physicalModuleRecovery: moduleRecovery,
+      onlineFirstStartup: onlineFirstStartupScenario ? { offlineTransportFailureObserved: Boolean(offlineTransportEvent), authorizationHttp200AfterRestore: startupAuthorizationRevalidation?.normalizedRoute ?? null, dashboardHttp200AfterRevalidation: dashboards.some((item) => item.sequence > (startupAuthorizationRevalidation?.sequence ?? Number.MAX_SAFE_INTEGER)), verified: startupOnlineRevalidation } : null,
       subjectsRequestCount: subjects.length, subjectsHttpStatuses: offlineColdStartScenario ? subjects.map((item) => item.status) : null,
-      subjectsHttp200: offlineColdStartScenario ? subjects.length === 2 && subjects.every((item) => item.status === 200) : null,
-      physicalConnectivityRecovery: physicalOfflineConnectivityScenario ? {
+      subjectsHttp200: offlineColdStartScenario ? subjectsHttp200BeforeOffline && subjectsAfterOfflineTransport.length >= 1 : null,
+      physicalConnectivityRecovery: physicalOfflineConnectivityScenario && !physicalModule ? {
         transport: 'HTTPS over private Wi-Fi interface',
         privateSubnetAndFirstValidTokenPeerPinned: true,
         bearerOrGrantNotAcceptedByBridgeAsAuthentication: true,
         realNWPathMonitorTransitionAssertedByXCTest: true,
         backendRevalidationCount: authMeEvents.length,
-        postRevalidationSubjectsHttp200: subjectsAfterPhysicalRevalidation.length,
-        postRevalidationScheduleHttp200: schedulesAfterPhysicalRevalidation.length,
+        preRevalidationSubjectsHttp200: subjectsBeforePhysicalRevalidation,
+        preRevalidationScheduleHttp200: schedulesBeforePhysicalRevalidation,
+        postRevalidationDashboardHttp200: dashboardsAfterPhysicalRevalidation.length,
         verified: physicalConnectivityRecoveryVerified,
       } : null,
       connectivityRecovery: offlineConnectivityRecoveryScenario ? {
@@ -1326,10 +1535,11 @@ async function main() {
         verified: connectivityRecoveryVerified,
       } : null,
       reconnect: offlineColdStartScenario ? {
-        simulatedBy: 'loopback-proxy-control plus existing app connectivity-restored notification; not an OS Wi-Fi transition',
+        simulatedBy: 'loopback-proxy transport control and test notification; not an OS Wi-Fi transition',
         offlineTransportFailureObserved: Boolean(offlineTransportEvent),
         authMeHttp200AfterOfflineSequence: reconnectAuthMe?.sequence ?? null,
         subjectsHttp200AfterRevalidation: subjectsAfterRecovery.length,
+        subjectsHttp200AfterOfflineTransport: subjectsAfterOfflineTransport.length,
         verified: reconnectRefreshVerified,
       } : null,
       scheduleRequestCount: schedules.length, scheduleHttpStatuses: retryStatuses, scheduleHttp200: schedules.some((item) => item.status === 200),
@@ -1337,12 +1547,16 @@ async function main() {
       xctestTotal: testSummary.total, xctestPassed: testSummary.passed, xctestFailed: testSummary.failed, xcodeExitCode: xcodeExit,
     };
     json('focal-assertions.json', result);
-    const validScheduleEvents = physicalOfflineConnectivityScenario
+    const validScheduleEvents = physicalModule
+      ? moduleRecovery.verified
+      : onlineFirstStartupScenario
+      ? startupOnlineRevalidation
+      : physicalOfflineConnectivityScenario
       ? schedules.some((item) => item.status === 200) && subjects.some((item) => item.status === 200) && physicalConnectivityRecoveryVerified
       : offlineConnectivityRecoveryScenario
       ? schedules.some((item) => item.status === 200) && subjects.some((item) => item.status === 200) && connectivityRecoveryVerified
       : offlineColdStartScenario
-      ? schedules.length === 1 && schedules[0].status === 200 && subjects.length === 2 && subjects.every((item) => item.status === 200) && reconnectRefreshVerified
+      ? schedules.some((item) => item.status === 200) && subjectsHttp200BeforeOffline && reconnectRefreshVerified
       : retryEmptyScenario
       ? schedules.length === 2 && retryHttpSequence
       : schedules.length === 1 && result.scheduleHttp200;
@@ -1432,8 +1646,8 @@ async function main() {
       json('cleanup.json', cleanup);
       const manifest = {
         runId,
-        task: wireFormatOnly ? 'LS-SP02-05 Schedule wire format diagnostic only' : offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS encrypted Subjects/Schedule persistence' : 'LS-SP01-07 iOS Horarios only',
-        scenario: physicalOfflineConnectivityScenario ? 'subjects-schedule-real-physical-path-recovery' : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-cold-start' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated',
+        task: wireFormatOnly ? 'LS-SP02-05 Schedule wire format diagnostic only' : offlineColdStartScenario || offlineConnectivityRecoveryScenario || physicalOfflineConnectivityScenario ? physicalTask : 'LS-SP01-07 iOS Horarios only',
+        scenario: physicalOfflineConnectivityScenario ? physicalScenario : offlineConnectivityRecoveryScenario ? 'subjects-schedule-real-simulator-wifi-recovery' : onlineFirstStartupScenario ? 'online-first-startup-requires-validation' : offlineColdStartScenario ? 'subjects-schedule-authorized-offline-active-session' : retryEmptyScenario ? 'schedule-503-retry-empty' : 'schedule-populated',
         state: stage === 'CLEANUP_VERIFICATION' ? 'CLEANUP_FAILED' : wireFormatOnly && !error ? 'DIAGNOSTIC_ONLY_NOT_ACCEPTANCE_PASS' : preflightOnly ? 'PREFLIGHT_ONLY' : diagnoseBackendOnly && !error ? 'DIAGNOSTIC_READY' : error ? (testStarted ? 'TEST_FAILED_OR_INCOMPLETE' : 'BLOCKED_BEFORE_TEST') : 'COMPLETED',
         error, stage, backendProcess: backendProcessResult, backendSpawnErrorCode, isolatedDependency: isolatedDependency?.metadata ?? null, candidate: (() => { try { return candidateState(); } catch { return { status: 'UNAVAILABLE_AFTER_RUNNER_ERROR' }; } })(), deviceId: physicalOfflineConnectivityScenario ? 'authorized physical test device (identifier omitted)' : deviceId, selector, testStarted, xcodeExitCode: xcodeExit, executableSha256,
         httpEventsSha256: existsSync(join(evidence, 'http-events.json')) ? fileSha(join(evidence, 'http-events.json')) : null,
@@ -1455,8 +1669,24 @@ async function main() {
   } else if (diagnoseBackendOnly) {
     process.stdout.write(`LS-SP01-07 iOS Backend diagnostic complete; runId=${runId}; testStarted=false.\n`);
   } else {
-    process.stdout.write(`${physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS physical offline connectivity focal' : 'LS-SP01-07 iOS schedule focal'} complete; runId=${runId}; cleanup verified.\n`);
+    process.stdout.write(`${physicalModule ? `LS-SP02 iOS physical recovery (${physicalModule})` : physicalOfflineConnectivityScenario ? 'LS-SP02-05 iOS physical offline connectivity focal' : 'LS-SP01-07 iOS schedule focal'} complete; runId=${runId}; cleanup verified.\n`);
   }
 }
 
-await main();
+if (process.argv.includes('--offline-diagnostic-parser-self-test')) {
+  const valid = Buffer.from('{"event":"snapshot_read_result","fields":{"scopeMatched":true,"authorized":true,"decryptionSucceeded":false}}', 'utf8');
+  const invalid = [
+    Buffer.from('{not-json', 'utf8'),
+    Buffer.from('{"event":"unknown","fields":{}}', 'utf8'),
+    Buffer.from('{"event":"snapshot_read_result","fields":{"scopeMatched":true,"authorized":true,"decryptionSucceeded":"yes"}}', 'utf8'),
+    Buffer.from('{"event":"snapshot_read_result","fields":{"scopeMatched":true,"authorized":true,"decryptionSucceeded":false,"payload":"x"}}', 'utf8'),
+    Buffer.from('{"event":"snapshot_read_result","fields":{"scopeMatched":true,"authorized":true,"decryptionSucceeded":false},"extra":true}', 'utf8'),
+    Buffer.alloc(1025, 0x61),
+  ];
+  const pass = parseOfflineDiagnosticBody(valid)?.event === 'snapshot_read_result'
+    && invalid.every((body) => parseOfflineDiagnosticBody(body) === null);
+  process.stdout.write(`offline diagnostic parser ${pass ? 'PASS' : 'FAIL'}; valid=1 rejected=${invalid.length}\n`);
+  process.exitCode = pass ? 0 : 1;
+} else {
+  await main();
+}

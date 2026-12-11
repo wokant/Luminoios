@@ -104,6 +104,23 @@ struct PortalContextTests {
         #expect(preferences.load(profileID: "profile-1") == nil)
     }
 
+    @Test func onlineRevalidationRestoresPortalAfterOfflineLeaseExpires() async throws {
+        let repository = ContextRepository(snapshot: SnapshotFactory.snapshot())
+        let router = makeRouter(repository: repository)
+        router.completeStartup(with: await repository.currentSnapshot())
+        let context = try #require(router.activeContext)
+
+        router.offlineAuthorizationExpired()
+        #expect(router.requiresOnlineRevalidation)
+        #expect(router.activeContext == context)
+
+        #expect(await router.revalidateOfflineSessionAfterConnectivity())
+        #expect(router.route == .portal)
+        #expect(!router.requiresOnlineRevalidation)
+        #expect(router.activeContext == context)
+        #expect(await repository.revalidationCount() == 1)
+    }
+
     @Test func staleSavedProfileCannotRestoreAnotherAccountContext() async throws {
         let repository = ContextRepository(snapshot: SnapshotFactory.snapshot(profileID: "profile-2"))
         let preferences = makePreferences()

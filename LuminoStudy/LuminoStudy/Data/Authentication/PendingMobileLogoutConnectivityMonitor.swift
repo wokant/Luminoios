@@ -26,9 +26,13 @@ nonisolated final class PendingMobileLogoutConnectivityMonitor: @unchecked Senda
     private func pathDidChange(isAvailable: Bool) {
         lock.lock()
         let shouldNotify = isAvailable && lastPathAvailable != true
+        let shouldNotifyLoss = !isAvailable && lastPathAvailable != false
         lastPathAvailable = isAvailable
         lock.unlock()
 
+        if shouldNotifyLoss {
+            Task { @MainActor in await OfflinePersistenceRuntime.connectivityLost() }
+        }
         if shouldNotify {
             onConnectivityAvailable()
         }

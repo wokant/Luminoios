@@ -32,20 +32,20 @@ if ([retryScenario, requestedOfflineRelaunchScenario, dashboardScenario, dashboa
   throw new Error('Focal offline scenarios are mutually exclusive.');
 }
 const selectorMethod = dashboardScenario
-  ? 'testLiveStudentDashboardPartialSnapshotSurvivesOfflineRelaunchAndRefresh'
+  ? 'testLiveStudentDashboardPartialSnapshotFallsBackDuringAuthorizedSessionAndRefreshes'
   : dashboardStaleScenario
   ? 'testLiveStudentDashboardStaleSnapshotAppearsAfterOfflineRefresh'
   : offlineRelaunchScenario
-  ? 'testLiveStudentAttendanceEncryptedSnapshotSurvivesOfflineRelaunch'
+  ? 'testLiveStudentAttendanceEncryptedSnapshotFallsBackDuringAuthorizedSession'
   : unauthorizedScenario
     ? 'testLiveStudentAttendance401BlocksCachedSnapshotAfterRefresh'
     : forbiddenScenario
       ? 'testLiveStudentAttendance403BlocksCachedSnapshot'
       : 'testLiveStudentAttendanceRetryAfterServiceUnavailable';
 const selector = `LuminoStudyUITests/LuminoStudyUITests/${selectorMethod}`;
-const scenario = dashboardScenario ? 'dashboard-partial-encrypted-offline-relaunch'
+const scenario = dashboardScenario ? 'dashboard-partial-encrypted-offline-active-session'
   : dashboardStaleScenario ? 'dashboard-stale-freshness-after-offline-refresh'
-  : offlineRelaunchScenario ? 'attendance-encrypted-offline-relaunch'
+  : offlineRelaunchScenario ? 'attendance-encrypted-offline-active-session'
   : unauthorizedScenario ? 'attendance-401-cache-gate'
     : forbiddenScenario ? 'attendance-403-cache-gate'
       : 'attendance-503-retry';
@@ -107,7 +107,8 @@ function privateWrite(path, contents) {
 function redact(value) {
   let result = String(value ?? '');
   for (const secret of [dbPassword, jwtSecret, fixture?.email, fixture?.password].filter(Boolean)) result = result.split(secret).join('[SYNTHETIC SECRET REDACTED]');
-  return result.replace(/\bLUMINO_MOBILE_TEST_PASSWORD\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_PASSWORD=[REDACTED]')
+  return result.replace(/^.*Type\s+'[^']*'\s+into.*(?:loginEmailField|loginPasswordField).*$/gim, '[LOGIN INPUT ACTION REDACTED]')
+    .replace(/\bLUMINO_MOBILE_TEST_PASSWORD\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_PASSWORD=[REDACTED]')
     .replace(/\bLUMINO_MOBILE_TEST_EMAIL\s*[=:]\s*[^\s,;]+/gi, 'LUMINO_MOBILE_TEST_EMAIL=[REDACTED]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[JWT REDACTED]')
@@ -199,11 +200,15 @@ function git(args) { return command('git', args, { cwd: candidateRoot }).stdout.
 function candidateState() {
   const status = command('git', ['status', '--porcelain=v1', '--untracked-files=all'], { cwd: candidateRoot }).stdout.replace(/\r?\n$/, '');
   const allowed = new Set([
+    'LuminoStudy/LuminoStudy/Data/OfflinePersistence/EncryptedOfflineSnapshotStore.swift',
+    'LuminoStudy/scripts/run-ls-sp01-07-ios-schedule.mjs',
+    'LuminoStudy/scripts/run-ls-sp01-08-ios-grades.mjs',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantReceiptSource.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineAttendanceCodec.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineGrantVerifier.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflinePersistenceRuntime.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/UITestOfflineGrantReceiptSource.swift',
+    'LuminoStudy/LuminoStudy/LuminoStudyApp.swift',
     'LuminoStudy/LuminoStudy/Data/OfflinePersistence/OfflineDashboardCodec.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardMapper.swift',
     'LuminoStudy/LuminoStudy/Data/StudentDashboard/StudentDashboardOfflineCache.swift',
@@ -218,6 +223,16 @@ function candidateState() {
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
     'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardViewModel.swift',
     'LuminoStudy/LuminoStudyTests/OfflinePersistenceTests.swift',
+    'LuminoStudy/LuminoStudyTests/OnlineFirstPolicyTests.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginViewModel.swift',
+    'LuminoStudy/LuminoStudy/Features/Login/LoginView.swift',
+    'LuminoStudy/LuminoStudy/Features/Navigation/AppRouter.swift',
+    'LuminoStudy/LuminoStudy/Localization/Localizable.xcstrings',
+    'LuminoStudy/LuminoStudy/ContentView.swift',
+    'LuminoStudy/LuminoStudy/Features/StudentDashboard/StudentDashboardView.swift',
+    'LuminoStudy/LuminoStudy/Data/Authentication/PendingMobileLogoutConnectivityMonitor.swift',
+    'LuminoStudy/LuminoStudyTests/PortalContextTests.swift',
+    'LuminoStudy/LuminoStudyTests/StudentDashboardTests.swift',
     'LuminoStudy/LuminoStudyTests/OfflineDashboardCodecTests.swift',
     'LuminoStudy/LuminoStudyUITests/LuminoStudyUITests.swift',
     'LuminoStudy/scripts/run-ls-sp02-08-ios-attendance.mjs',
@@ -319,13 +334,8 @@ function verifyIsolatedNodemailer() {
 
   const packagePath = join(nodeModulesPath, 'nodemailer');
   const restoreManifestPath = resolve(suppliedManifest);
-  const evidenceRoots = [
-    realpathSync(evidenceBase),
-    realpathSync('/Users/leomendez/Documents/Wokant/MD/LuminoStudy/QA-Evidence/Sprint01/iOS/LS-SP01-07'),
-  ];
-  const approvedSprint02GradesRestoreManifest = '/Users/leomendez/Documents/Wokant/Lumino Docs/Evidence/Sprint02/iOS/LS-SP02-07/dependency-restore-b738dc1f41837bb0/dependency-restore.json';
-  if ((!evidenceRoots.some((root) => restoreManifestPath.startsWith(`${root}/`))
-      && restoreManifestPath !== approvedSprint02GradesRestoreManifest)
+  const evidenceRoots = [realpathSync(evidenceBase)];
+  if (!evidenceRoots.some((root) => restoreManifestPath.startsWith(`${root}/`))
     || realpathSync(restoreManifestPath) !== restoreManifestPath) {
     throw new Error('The dependency restoration manifest is outside the approved evidence root.');
   }
@@ -550,6 +560,11 @@ function replayOfflineWindow() {
   const result = evaluateOfflineWindow(eventFile.events);
   assert.equal(result.valid, true, 'The observed outage/recovery interval must reconcile successfully.');
   assert.equal(result.backendSuccessAfterRestoration, true, 'A refresh 200 after the online control must be outside the outage interval.');
+  const dashboardRequestDuringOutage = eventFile.events.some((item) => item.normalizedRoute === 'GET /student-portal/dashboard'
+    && item.sequence > result.offlineControl.sequence && item.sequence < result.onlineControl.sequence);
+  if (manifest.scenario === 'dashboard-partial-encrypted-offline-active-session') {
+    assert.equal(dashboardRequestDuringOutage, true, 'Dashboard fallback requires a failed Dashboard request during the outage.');
+  }
   for (const routePath of ['/student-portal/attendance', '/student-portal/subjects', '/student-portal/schedule']) {
     const shouldFail = evaluateOfflineWindow([
       { sequence: 1, normalizedRoute: 'proxy-control-offline', status: 204 },
@@ -565,6 +580,7 @@ function replayOfflineWindow() {
     outageSequence: [result.offlineControl.sequence + 1, result.onlineControl.sequence - 1],
     offlineTransportDrops: result.offlineTransportDrops,
     attendanceRequestDuringOutage: result.attendanceRequestDuringOutage,
+    dashboardRequestDuringOutage,
     moduleSuccessesDuringOutage: result.moduleSuccessesDuringOutage,
     backendSuccessesDuringOutage: result.backendSuccessesDuringOutage,
     backendSuccessAfterRestoration: result.backendSuccessAfterRestoration,
@@ -909,11 +925,11 @@ async function main() {
     const attachmentsManifest = JSON.parse(readFileSync(attachmentManifest, 'utf8'));
     const attachmentRecords = Array.isArray(attachmentsManifest) ? attachmentsManifest.flatMap((entry) => entry.attachments ?? []) : [];
     const expectedScreenshots = dashboardScenario
-      ? ['LS-SP02-06-ios-dashboard-online-stored', 'LS-SP02-06-ios-dashboard-offline-relaunch', 'LS-SP02-06-ios-dashboard-reconnected']
+      ? ['LS-SP02-06-ios-dashboard-online-stored', 'LS-SP02-06-ios-dashboard-offline-active-session', 'LS-SP02-06-ios-dashboard-reconnected']
       : dashboardStaleScenario
       ? ['LS-SP02-06-ios-dashboard-online-stored-before-stale-read', 'LS-SP02-06-ios-dashboard-stale-offline-refresh']
       : offlineRelaunchScenario
-      ? ['LS-SP02-08-ios-attendance-online-selected-period', 'LS-SP02-08-ios-attendance-offline-relaunch']
+      ? ['LS-SP02-08-ios-attendance-online-selected-period', 'LS-SP02-08-ios-attendance-offline-active-session']
       : retryScenario
         ? ['LS-SP02-08-ios-attendance-loading-period-selected', 'LS-SP02-08-ios-attendance-http-503', 'LS-SP02-08-ios-attendance-retry-loading-period-selected', 'LS-SP02-08-ios-attendance-recovered-after-retry']
         : unauthorizedScenario
@@ -989,7 +1005,7 @@ async function main() {
     const validDashboardEvents = dashboardScenario
       && events.some((item) => item.normalizedRoute === 'GET /student-portal/dashboard' && item.status === 200
         && item.sequence < (offlineControl?.sequence ?? Number.POSITIVE_INFINITY) && item.source === 'synthetic-backend')
-      && offlineWindow.valid && !dashboardRequestAfterOfflineControl && backendSuccessAfterRestoration;
+      && offlineWindow.valid && dashboardRequestAfterOfflineControl && backendSuccessAfterRestoration;
     const staleDashboardRefresh = dashboardStaleScenario
       ? events.find((item) => item.normalizedRoute === 'GET /student-portal/dashboard'
           && item.sequence > (offlineControl?.sequence ?? Number.POSITIVE_INFINITY))
