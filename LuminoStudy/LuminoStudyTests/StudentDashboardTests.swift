@@ -162,6 +162,46 @@ struct StudentDashboardTests {
         #expect(viewModel.attendanceState == .idle)
     }
 
+    @Test @MainActor
+    func authorizationAndStorageFailuresHidePreviouslyLoadedSchedule() async {
+        let context = StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil)
+        let visibleSchedule = [StudentDashboardScheduleEntry(
+            dayOfWeek: 1,
+            startsAt: "08:00",
+            endsAt: "09:00",
+            room: "Synthetic Room 9A",
+            classroomName: "Synthetic 9A",
+            subjectName: "Synthetic Mathematics",
+            teacherFirstName: "Synthetic",
+            teacherLastName: "Teacher"
+        )]
+
+        for failure in [StudentDashboardFailure.unauthorized, .institutionAccessDenied, .secureStorage] {
+            let repository = SequentialScheduleDashboardRepository(results: [
+                .success(visibleSchedule),
+                .failure(failure),
+            ])
+            let viewModel = StudentDashboardViewModel(repository: repository)
+
+            await viewModel.loadSchedule(context: context)
+            #expect(viewModel.scheduleState == .success(visibleSchedule))
+
+            await viewModel.loadSchedule(context: context)
+
+            if failure == .institutionAccessDenied {
+                #expect(viewModel.scheduleState == .failure(.institutionAccessDenied))
+            } else {
+                #expect(viewModel.scheduleState == .idle)
+            }
+            if failure == .unauthorized {
+                #expect(viewModel.sessionExpired)
+            }
+            if failure == .secureStorage {
+                #expect(viewModel.state == .failure(.secureStorage))
+            }
+        }
+    }
+
     @Test
     func subjectDetailUsesAuthenticatedSchoolContextAndMapsPublishedAcademicData() async throws {
         DashboardStubURLProtocol.setResponse(statusCode: 200, body: Self.subjectDetailJSON)
@@ -471,15 +511,43 @@ struct StudentDashboardTests {
     func viewModelClearRemovesPreviouslyLoadedDashboardState() async {
         let dashboard = StudentDashboard(
             student: StudentDashboardProfile(firstName: "Synthetic", lastName: "Student", schoolName: "Synthetic School", isActive: true),
-            enrollments: [], subjects: [], schedule: [], tasks: [], events: [], grades: [], gradeSummaries: []
+            enrollments: [],
+            subjects: [StudentDashboardSubject(
+                assignmentId: "synthetic-assignment",
+                name: "Synthetic Mathematics",
+                code: "MAT",
+                classroomName: "Synthetic 9A",
+                teacherFirstName: "Synthetic",
+                teacherLastName: "Teacher",
+                academicYearName: "Synthetic 2026"
+            )],
+            schedule: [StudentDashboardScheduleEntry(
+                dayOfWeek: 1,
+                startsAt: "08:00",
+                endsAt: "09:00",
+                room: "Synthetic Room 9A",
+                classroomName: "Synthetic 9A",
+                subjectName: "Synthetic Mathematics",
+                teacherFirstName: "Synthetic",
+                teacherLastName: "Teacher"
+            )],
+            tasks: [], events: [], grades: [], gradeSummaries: []
         )
         let viewModel = StudentDashboardViewModel(repository: StaticDashboardRepository(result: .success(dashboard)))
         await viewModel.load(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
         #expect(viewModel.state == .empty(dashboard))
+        await viewModel.loadSubjects(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+        await viewModel.loadSchedule(context: StudentDashboardContext(schoolId: "synthetic-school", academicYearId: nil))
+        #expect(viewModel.subjectsState == .success(dashboard.subjects))
+        #expect(viewModel.scheduleState == .success(dashboard.schedule))
 
         viewModel.clear()
 
         #expect(viewModel.state == .idle)
+        #expect(viewModel.subjectsState == .idle)
+        #expect(viewModel.scheduleState == .idle)
+        #expect(viewModel.gradesState == .idle)
+        #expect(viewModel.attendanceState == .idle)
     }
 
     @Test @MainActor
@@ -904,6 +972,23 @@ private actor DeferredAttendanceRepository: StudentDashboardRepository {
 private struct UnauthorizedScheduleDashboardRepository: StudentDashboardRepository {
     func load(context: StudentDashboardContext) async throws -> StudentDashboard { throw StudentDashboardFailure.unexpected }
     func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] { throw StudentDashboardFailure.unauthorized }
+}
+
+private actor SequentialScheduleDashboardRepository: StudentDashboardRepository {
+    private var results: [Result<[StudentDashboardScheduleEntry], StudentDashboardFailure>]
+
+    init(results: [Result<[StudentDashboardScheduleEntry], StudentDashboardFailure>]) {
+        self.results = results
+    }
+
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        throw StudentDashboardFailure.unexpected
+    }
+
+    func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] {
+        guard !results.isEmpty else { throw StudentDashboardFailure.unexpected }
+        return try results.removeFirst().get()
+    }
 }
 
 private actor RotatingDashboardAuthenticationRepository: AuthenticationRepository {

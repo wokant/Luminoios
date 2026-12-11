@@ -643,6 +643,7 @@ struct StudentSubjectsView: View {
                     .accessibilityIdentifier("studentSubject-\(subject.assignmentId)")
             }
             .listStyle(.insetGrouped)
+            .refreshable { await viewModel.loadSubjects(context: context) }
             .scrollContentBackground(.hidden)
         case .failure(let failure):
             ContentUnavailableView(detailErrorTitle(failure), systemImage: "wifi.exclamationmark", description: Text("Comprueba tu conexión e inténtalo de nuevo."))
@@ -954,46 +955,64 @@ struct StudentScheduleView: View {
 private struct OfflineSnapshotStatusBanner: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
+    @State private var showsOfflineStatus = false
 
     var body: some View {
-        if OfflinePersistenceRuntime.isOfflineSession {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Consulta sin conexión", systemImage: "checkmark.icloud")
-                    .labelStyle(.titleAndIcon)
-                if let validatedAt = OfflinePersistenceRuntime.offlineAuthorizationValidatedAt {
-                    HStack(spacing: 4) {
-                        Text("Acceso validado")
-                        Text(validatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
-                    }
-                }
-                if let isFresh = OfflinePersistenceRuntime.lastSnapshotReadIsFresh {
-                    Text(isFresh ? "Información actualizada" : "Información desactualizada")
-                }
-                if let updatedAt = OfflinePersistenceRuntime.lastSnapshotReadAt {
-                    HStack(spacing: 4) {
-                        Text("Última actualización")
-                        Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
-                    }
-                }
-#if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
-                    Button("Reanudar conexión de prueba") {
-                        Task { @MainActor in
-                            await OfflinePersistenceRuntime.connectivityRestored()
-                            NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
+        Group {
+            if showsOfflineStatus {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Consulta sin conexión", systemImage: "checkmark.icloud")
+                        .labelStyle(.titleAndIcon)
+                    if let validatedAt = OfflinePersistenceRuntime.offlineAuthorizationValidatedAt {
+                        HStack(spacing: 4) {
+                            Text("Acceso validado")
+                            Text(validatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
                         }
                     }
-                }
+                    if let isFresh = OfflinePersistenceRuntime.lastSnapshotReadIsFresh {
+                        Text(isFresh ? "Información actualizada" : "Información desactualizada")
+                    }
+                    if let updatedAt = OfflinePersistenceRuntime.lastSnapshotReadAt {
+                        HStack(spacing: 4) {
+                            Text("Última actualización")
+                            Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
+                        }
+                    }
+#if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
+                        Button("Reanudar conexión de prueba") {
+                            Task { @MainActor in
+                                await OfflinePersistenceRuntime.connectivityRestored()
+                                NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
+                            }
+                        }
+                    }
 #endif
+                }
+                .font(.caption)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(LuminoColors.surface(for: colorScheme))
+                .accessibilityIdentifier("offlineSnapshotStatus")
             }
-            .font(.caption)
-            .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(LuminoColors.surface(for: colorScheme))
-            .accessibilityIdentifier("offlineSnapshotStatus")
         }
+        .onAppear(perform: refreshOfflineStatus)
+        .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineConnectivityLost)) { _ in
+            refreshOfflineStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineSnapshotStatusChanged)) { _ in
+            refreshOfflineStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineAuthorizationRequired)) { _ in
+            refreshOfflineStatus()
+        }
+    }
+
+    private func refreshOfflineStatus() {
+        showsOfflineStatus = OfflinePersistenceRuntime.isOfflineSession
+            || OfflinePersistenceRuntime.lastSnapshotReadWasOffline
     }
 }
 

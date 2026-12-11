@@ -23,7 +23,9 @@ struct PortalShellView: View {
 
     var body: some View {
         Group {
-            if let context, institution != nil || router.isOfflinePortal {
+            if router.requiresOnlineRevalidation {
+                onlineAuthorizationRequiredView
+            } else if let context, institution != nil || router.isOfflinePortal {
                 TabView(selection: $selectedTab) {
                     ForEach(tabs(for: context.role), id: \.title) { tab in
                         PortalTabNavigationStack(
@@ -74,34 +76,21 @@ struct PortalShellView: View {
                 guard await router.revalidateOfflineSessionAfterConnectivity(),
                       let context = router.activeContext,
                       context.role == .student else { return }
-
-                let dashboardContext = StudentDashboardContext(
-                    schoolId: context.schoolID,
-                    offlineSelectionHint: context
-                )
-                if isAttendanceDestinationActive {
-                    await studentDashboardViewModel.loadAttendance(
-                        context: dashboardContext,
-                        filters: StudentAttendanceFilters(academicPeriodId: selectedAttendancePeriodID.isEmpty ? nil : selectedAttendancePeriodID)
-                    )
-                    return
-                }
-                switch selectedTab {
-                case "Asignaturas":
-                    await studentDashboardViewModel.loadSubjects(context: dashboardContext)
-                case "Horario":
-                    await studentDashboardViewModel.loadSchedule(context: dashboardContext)
-                case "Más" where isGradesDestinationActive:
-                    await studentDashboardViewModel.loadGrades(
-                        context: dashboardContext,
-                        academicPeriodId: selectedGradesPeriodID.isEmpty ? nil : selectedGradesPeriodID
-                    )
-                case "Inicio":
-                    await studentDashboardViewModel.load(context: dashboardContext)
-                default:
-                    break
-                }
+                await reloadVisibleModule(context: context)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineConnectivityLost)) { _ in
+            Task {
+                guard OfflinePersistenceRuntime.isOfflineSession,
+                      let context = router.activeContext,
+                      context.role == .student else { return }
+                await reloadVisibleModule(context: context)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineAuthorizationRequired)) { _ in
+            studentDashboardViewModel.clear()
+            router.offlineAuthorizationExpired()
+            NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
         }
         .onChange(of: studentDashboardViewModel.sessionExpired) { _, expired in
             guard expired else { return }
@@ -120,13 +109,73 @@ struct PortalShellView: View {
             logoutFailureBanner
         }
         .task(id: router.contextGeneration) {
-            guard let context = router.activeContext, context.role == .student else {
+            guard !router.requiresOnlineRevalidation,
+                  let context = router.activeContext,
+                  context.role == .student else {
                 studentDashboardViewModel.clear()
                 return
             }
             await studentDashboardViewModel.load(
                 context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
             )
+        }
+    }
+
+    private var onlineAuthorizationRequiredView: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 32, weight: .medium))
+                .foregroundStyle(LuminoColors.interactiveText(for: colorScheme))
+                .accessibilityHidden(true)
+            Text("Necesitas conexión a internet")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                .accessibilityAddTraits(.isHeader)
+            Text("Para proteger tu información académica, necesitamos verificar nuevamente tu acceso")
+                .font(.body)
+                .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                .multilineTextAlignment(.center)
+            Button("Reintentar conexión") {
+                NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("offlineAuthorizationRetryButton")
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .accessibilityIdentifier("offlineAuthorizationRequired")
+    }
+
+    @MainActor
+    private func reloadVisibleModule(context: PortalContext) async {
+        let dashboardContext = StudentDashboardContext(
+            schoolId: context.schoolID,
+            offlineSelectionHint: context
+        )
+        if isAttendanceDestinationActive {
+            await studentDashboardViewModel.loadAttendance(
+                context: dashboardContext,
+                filters: StudentAttendanceFilters(
+                    academicPeriodId: selectedAttendancePeriodID.isEmpty ? nil : selectedAttendancePeriodID
+                )
+            )
+            return
+        }
+        switch selectedTab {
+        case "Asignaturas":
+            await studentDashboardViewModel.loadSubjects(context: dashboardContext)
+        case "Horario":
+            await studentDashboardViewModel.loadSchedule(context: dashboardContext)
+        case "Más" where isGradesDestinationActive:
+            await studentDashboardViewModel.loadGrades(
+                context: dashboardContext,
+                academicPeriodId: selectedGradesPeriodID.isEmpty ? nil : selectedGradesPeriodID
+            )
+        case "Inicio":
+            await studentDashboardViewModel.load(context: dashboardContext)
+        default:
+            break
         }
     }
 

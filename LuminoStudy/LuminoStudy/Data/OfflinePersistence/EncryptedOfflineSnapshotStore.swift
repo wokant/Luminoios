@@ -50,6 +50,31 @@ private nonisolated struct StoredOfflineEnvelope: Codable, Sendable {
     let grant: OfflineGrantReceipt
 }
 
+/// Stable authorization identity shared by separate signed module grants. A `jti`
+/// identifies one grant, not the user's active session/context; each envelope is
+/// independently signature-checked before its scope can join this identity.
+private nonisolated struct OfflineAuthorizationIdentity: Hashable {
+    let userID: String
+    let sessionID: String
+    let deviceThumbprint: String
+    let institutionID: String
+    let role: String
+    let studentID: String
+    let contextRevision: String
+    let authVersion: Int
+
+    init(_ context: OfflineAuthorizedContext, authVersion: Int) {
+        userID = context.userID
+        sessionID = context.sessionID
+        deviceThumbprint = context.deviceThumbprint
+        institutionID = context.institutionID
+        role = context.role
+        studentID = context.studentID
+        contextRevision = context.contextRevision
+        self.authVersion = authVersion
+    }
+}
+
 actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
     private static let formatVersion = 1
     private static let retentionInterval: TimeInterval = 7 * 24 * 60 * 60
@@ -95,7 +120,7 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
         guard OfflineGrantVerifier.thumbprint(for: deviceKey) == draft.scope.deviceThumbprint else {
             throw OfflinePersistenceError.contextMismatch
         }
-        try verifier.verifyForOfflineUse(grant, expectedScope: draft.scope)
+        _ = try verifier.verifyForOfflineUse(grant, expectedScope: draft.scope)
         guard let bootSessionID = clock.bootSessionID else { throw OfflinePersistenceError.unavailableProtection }
         let partitionTag = try await keyVault.partitionTag(for: draft.scope)
         try requireAccess(generation: generation)
@@ -168,7 +193,7 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
             guard !envelope.authorizationRevalidationRequired else {
                 throw OfflinePersistenceError.authorizationRevalidationRequired
             }
-            try verifier.verifyForOfflineUse(envelope.grant, expectedScope: scope)
+            _ = try verifier.verifyForOfflineUse(envelope.grant, expectedScope: scope)
             return OfflineStoredSnapshot(
                 payload: envelope.payload,
                 downloadedAt: envelope.downloadedAt,
@@ -215,7 +240,9 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
         let context = ModelContext(container)
         context.autosaveEnabled = false
         let records = try context.fetch(FetchDescriptor<OfflineEncryptedSnapshotRecord>())
-        var matching: [OfflineAuthorizedContext: Set<OfflineSnapshotScope>] = [:]
+        var matching: [OfflineAuthorizationIdentity: Set<OfflineSnapshotScope>] = [:]
+        var contextByIdentity: [OfflineAuthorizationIdentity: OfflineAuthorizedContext] = [:]
+        var validityByContext: [OfflineAuthorizationIdentity: TimeInterval] = [:]
 
         for record in records {
             try requireAccess(generation: generation)
@@ -229,7 +256,10 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
             guard !envelope.authorizationRevalidationRequired else {
                 throw OfflinePersistenceError.authorizationRevalidationRequired
             }
-            try verifier.verifyForOfflineUse(envelope.grant, expectedScope: envelope.scope)
+            let authorizationValidFor = try verifier.verifyForOfflineUse(
+                envelope.grant,
+                expectedScope: envelope.scope
+            )
 
             let claims = envelope.grant.claims
             guard envelope.scope.deviceThumbprint == deviceThumbprint else {
@@ -245,10 +275,24 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
                 grantID: claims.jti,
                 backendValidatedAt: Date(timeIntervalSince1970: TimeInterval(claims.iat))
             )
-            matching[verifiedContext, default: []].insert(envelope.scope)
+            let identity = OfflineAuthorizationIdentity(verifiedContext, authVersion: claims.authVersion)
+            matching[identity, default: []].insert(envelope.scope)
+            if let existing = contextByIdentity[identity] {
+                if verifiedContext.backendValidatedAt < existing.backendValidatedAt {
+                    contextByIdentity[identity] = verifiedContext
+                }
+            } else {
+                contextByIdentity[identity] = verifiedContext
+            }
+            validityByContext[identity] = min(
+                validityByContext[identity] ?? authorizationValidFor,
+                authorizationValidFor
+            )
         }
 
-        guard matching.count == 1, let (verifiedContext, scopes) = matching.first else {
+        guard matching.count == 1,
+              let (identity, scopes) = matching.first,
+              let verifiedContext = contextByIdentity[identity] else {
             if matching.count > 1 { throw OfflinePersistenceError.contextMismatch }
             return nil
         }
@@ -257,7 +301,8 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
             scopes: scopes.sorted {
                 if $0.module.rawValue != $1.module.rawValue { return $0.module.rawValue < $1.module.rawValue }
                 return $0.canonicalData.lexicographicallyPrecedes($1.canonicalData)
-            }
+            },
+            authorizationValidFor: validityByContext[identity] ?? 0
         )
     }
 

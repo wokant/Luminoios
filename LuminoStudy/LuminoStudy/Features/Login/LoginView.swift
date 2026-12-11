@@ -181,6 +181,27 @@ struct LoginView: View {
             }
             }
 
+            if viewModel.requiresInternetConnection {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Necesitas conexión a internet")
+                        .font(.headline)
+                        .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                    Text("Para proteger tu información académica, necesitamos verificar nuevamente tu acceso")
+                        .font(.footnote)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Reintentar conexión") {
+                        Task { await viewModel.retrySessionValidation() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("sessionValidationRetryButton")
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LuminoColors.canvas(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("sessionValidationRequired")
+            }
+
             if let message = viewModel.statusMessage {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: viewModel.statusIsError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")

@@ -147,6 +147,7 @@ nonisolated struct OfflineAuthorizedContext: Equatable, Hashable, Sendable {
 nonisolated struct OfflineAuthorizedSnapshotAccess: Sendable {
     let context: OfflineAuthorizedContext
     let scopes: [OfflineSnapshotScope]
+    let authorizationValidFor: TimeInterval
 }
 
 nonisolated enum OfflinePersistenceError: Error, Equatable, Sendable {

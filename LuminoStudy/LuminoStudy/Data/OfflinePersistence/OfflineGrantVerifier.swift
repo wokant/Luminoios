@@ -101,7 +101,7 @@ nonisolated struct OfflineGrantVerifier: Sendable {
     func verifyForOfflineUse(
         _ receipt: OfflineGrantReceipt,
         expectedScope: OfflineSnapshotScope
-    ) throws {
+    ) throws -> TimeInterval {
         guard let bootSessionID = clock.bootSessionID,
               bootSessionID == receipt.bootSessionID,
               clock.uptime >= receipt.receivedAtUptime else {
@@ -123,6 +123,7 @@ nonisolated struct OfflineGrantVerifier: Sendable {
         let elapsed = clock.uptime - receipt.receivedAtUptime
         let lifetime = TimeInterval(min(claims.exp - receipt.backendValidatedAt, 8 * 60 * 60))
         guard elapsed < lifetime else { throw OfflinePersistenceError.expiredGrant }
+        return lifetime - elapsed
     }
 
     private func verifySignatureAndClaims(

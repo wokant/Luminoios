@@ -1,5 +1,10 @@
 import Foundation
 
+private enum OfflineFallbackSuppressedError: Error {
+    case authentication(AuthenticationError)
+    case request(HTTPClientError)
+}
+
 nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository {
     private let httpClient: any HTTPClient
     private let authenticationRepository: any AuthenticationRepository
@@ -7,6 +12,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
     private let dashboardOfflineCache: any StudentDashboardOfflineCache
     private let gradesOfflineCache: any StudentGradesOfflineCache
     private let attendanceOfflineCache: any StudentAttendanceOfflineCache
+    private let authenticationChallengeHandler: @Sendable () async -> Void
 
     init(
         httpClient: any HTTPClient,
@@ -14,7 +20,10 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         offlineGrantSource: any OfflineGrantReceiptSource = NoOfflineGrantReceiptSource(),
         dashboardOfflineCache: any StudentDashboardOfflineCache = RuntimeStudentDashboardOfflineCache(),
         gradesOfflineCache: any StudentGradesOfflineCache = RuntimeStudentGradesOfflineCache(),
-        attendanceOfflineCache: any StudentAttendanceOfflineCache = RuntimeStudentAttendanceOfflineCache()
+        attendanceOfflineCache: any StudentAttendanceOfflineCache = RuntimeStudentAttendanceOfflineCache(),
+        authenticationChallengeHandler: @escaping @Sendable () async -> Void = {
+            await OfflinePersistenceRuntime.authenticationChallengeReceived()
+        }
     ) {
         self.httpClient = httpClient
         self.authenticationRepository = authenticationRepository
@@ -22,6 +31,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         self.dashboardOfflineCache = dashboardOfflineCache
         self.gradesOfflineCache = gradesOfflineCache
         self.attendanceOfflineCache = attendanceOfflineCache
+        self.authenticationChallengeHandler = authenticationChallengeHandler
     }
 
     func load(context: StudentDashboardContext) async throws -> StudentDashboard {
@@ -84,6 +94,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 }
             }
             return dashboard
+        } catch let error as OfflineFallbackSuppressedError {
+            throw map(error)
         } catch let error as HTTPClientError {
             if case .http(let status, _) = error, status == 401 || status == 403 {
                 if let hint = context.offlineSelectionHint, let filters {
@@ -139,6 +151,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 as: ApiStudentSubjectDetailDto.self
             )
             return StudentDashboardMapper.map(response)
+        } catch let error as OfflineFallbackSuppressedError {
+            throw map(error)
         } catch let error as HTTPClientError {
             throw map(error)
         } catch let error as AuthenticationError {
@@ -170,6 +184,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 await persistSubjects(response, hint: hint)
             }
             return mapped
+        } catch let error as OfflineFallbackSuppressedError {
+            throw map(error)
         } catch let error as HTTPClientError {
             if case .http(let status, _) = error, status == 401 || status == 403 {
                 if let hint = context.offlineSelectionHint {
@@ -208,6 +224,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 await persistSchedule(response, hint: hint)
             }
             return mapped
+        } catch let error as OfflineFallbackSuppressedError {
+            throw map(error)
         } catch let error as HTTPClientError {
             if case .http(let status, _) = error, status == 401 || status == 403 {
                 if let hint = context.offlineSelectionHint {
@@ -241,7 +259,14 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
     private func cachedSubjects(_ context: StudentDashboardContext) async -> [StudentDashboardSubject]? {
         guard let hint = context.offlineSelectionHint,
               let snapshot = try? await OfflinePersistenceRuntime.read(module: .subjects, matching: hint) else { return nil }
-        return try? OfflineSubjectsScheduleCodec.decodeSubjects(snapshot.payload)
+        let subjects = try? OfflineSubjectsScheduleCodec.decodeSubjects(snapshot.payload)
+#if DEBUG
+        await UITestOfflinePersistenceDiagnostics.record(
+            event: "snapshot_payload_decode",
+            fields: ["payloadDecoded": subjects != nil]
+        )
+#endif
+        return subjects
     }
 
     private func cachedSchedule(_ context: StudentDashboardContext) async -> [StudentDashboardScheduleEntry]? {
@@ -299,6 +324,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 await persistGrades(response, filters: filters, hint: hint)
             }
             return mapped
+        } catch let error as OfflineFallbackSuppressedError {
+            throw map(error)
         } catch let error as HTTPClientError {
             if case .http(let status, _) = error, status == 401 || status == 403 {
                 if let hint = context.offlineSelectionHint, let filters {
@@ -418,6 +445,8 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 await persistAttendance(response, filters: offlineFilters, hint: hint)
             }
             return mapped
+        } catch let error as OfflineFallbackSuppressedError {
+            throw map(error)
         } catch let error as HTTPClientError {
             if case .http(let status, _) = error, status == 401 || status == 403 {
                 if let hint = context.offlineSelectionHint, let offlineFilters {
@@ -512,10 +541,12 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
         do {
             return try await httpClient.send(request, as: type)
         } catch let error as HTTPClientError {
-            guard case .http(statusCode: 401, _) = error,
-                  let rejectedToken = request.bearerToken else {
-                throw error
-            }
+            guard case .http(statusCode: 401, _) = error else { throw error }
+
+            // Close the offline gate before refresh starts. A transient refresh failure
+            // must not reach the ordinary HTTP/authentication cache-fallback branches.
+            await authenticationChallengeHandler()
+            guard let rejectedToken = request.bearerToken else { throw error }
 
             let refreshedToken: String
             do {
@@ -524,6 +555,9 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
             } catch let authenticationError as AuthenticationError {
                 if authenticationError == .cancelled {
                     throw HTTPClientError.cancelled
+                }
+                if isTemporaryAuthenticationFailure(authenticationError) {
+                    throw OfflineFallbackSuppressedError.authentication(authenticationError)
                 }
                 throw authenticationError
             }
@@ -542,8 +576,18 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 if case .http(statusCode: 401, _) = retryError {
                     try await authenticationRepository.invalidateSession(ifAccessToken: refreshedToken)
                 }
+                if isTemporaryRequestFailure(retryError) {
+                    throw OfflineFallbackSuppressedError.request(retryError)
+                }
                 throw retryError
             }
+        }
+    }
+
+    private func map(_ error: OfflineFallbackSuppressedError) -> StudentDashboardFailure {
+        switch error {
+        case .authentication(let authenticationError): map(authenticationError)
+        case .request(let requestError): map(requestError)
         }
     }
 

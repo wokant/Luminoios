@@ -153,6 +153,42 @@ struct OfflinePersistenceTests {
         #expect(await cache.readCount() == 0)
     }
 
+    @Test func initial401AndTransientTokenRefreshNeverReadGradesCache() async throws {
+        let fixture = try gradesRepositoryFixture()
+        let http = ScriptedOfflineTestHTTPClient(failures: [
+            .http(statusCode: 401, error: nil)
+        ])
+        let cache = GradesOfflineTestCache(
+            cached: fixture.cachedGrades,
+            expectedFilters: [
+                "academicYearId": fixture.yearID,
+                "academicPeriodId": fixture.periodID
+            ],
+            expectedHint: fixture.hint
+        )
+        let authentication = TransientRefreshTestAuthentication()
+        let challengeHandler = OfflineAuthenticationChallengeSpy()
+        let repository = try makeGradesRepository(
+            http: http,
+            cache: cache,
+            receiptSource: NoOfflineGrantReceiptSource(),
+            authentication: authentication,
+            authenticationChallengeHandler: { await challengeHandler.record() }
+        )
+
+        do {
+            _ = try await repository.loadGrades(context: fixture.context, academicPeriodId: fixture.periodID)
+            Issue.record("A transient refresh failure after 401 must not return cached Grades")
+        } catch let failure as StudentDashboardFailure {
+            #expect(failure == .networkUnavailable)
+        }
+
+        #expect(await challengeHandler.count() == 1)
+        #expect(await authentication.refreshCalls == 1)
+        #expect(await cache.readCount() == 0)
+        #expect(await http.capturedRequests().count == 1)
+    }
+
     @Test func attendanceScopeSelectionFailsClosedForAmbiguousPeriods() throws {
         let fixture = try attendanceRepositoryFixture()
         let otherPeriodScope = try OfflineSnapshotScope(
@@ -612,7 +648,7 @@ struct OfflinePersistenceTests {
         #expect(preferences.uniqueSavedContextHint() == nil)
     }
 
-    @Test func offlineGrantDiscoveryUsesSignedContextAndRejectsAmbiguousGrants() async throws {
+    @Test func offlineGrantDiscoveryAggregatesModuleGrantsForOneSignedContextAndRejectsAmbiguity() async throws {
         let clock = MutableOfflineTestClock()
         let vault = InMemoryOfflineKeyVault()
         let subjectsScope = try await makeUnfilteredScope(vault: vault, module: .subjects)
@@ -639,14 +675,201 @@ struct OfflinePersistenceTests {
         )
         #expect(try await store.discoverOfflineAccess(matching: differentInstitution) == nil)
 
+        clock.advance(by: 60 * 60)
         let scheduleGrant = try signer.receipt(scope: scheduleScope, clock: clock)
         try await store.save(
             OfflineSnapshotDraft(scope: scheduleScope, allowlistedPayload: Data("schedule".utf8)),
             grant: scheduleGrant
         )
+        let combined = try #require(try await store.discoverOfflineAccess(matching: hint))
+        #expect(Set(combined.scopes) == Set([subjectsScope, scheduleScope]))
+        #expect(combined.authorizationValidFor <= 7 * 60 * 60)
+        #expect(combined.authorizationValidFor > 7 * 60 * 60 - 1)
+
+        let otherSessionScope = try OfflineSnapshotScope(
+            userID: subjectsScope.userID,
+            sessionID: UUID().uuidString.lowercased(),
+            deviceThumbprint: subjectsScope.deviceThumbprint,
+            institutionID: subjectsScope.institutionID,
+            role: subjectsScope.role,
+            studentID: subjectsScope.studentID,
+            contextRevision: subjectsScope.contextRevision,
+            module: .dashboard
+        )
+        try await store.save(
+            OfflineSnapshotDraft(scope: otherSessionScope, allowlistedPayload: Data("other-session".utf8)),
+            grant: try signer.receipt(scope: otherSessionScope, clock: clock)
+        )
         await #expect(throws: OfflinePersistenceError.contextMismatch) {
             try await store.discoverOfflineAccess(matching: hint)
         }
+    }
+
+    @Test func offlineGrantDiscoveryRejectsMixedAuthorizationVersions() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let subjectsScope = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        let dashboardScope = try await makeUnfilteredScope(vault: vault, module: .dashboard)
+        let signer = OfflineTestGrantSigner()
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        await store.allowAccessAfterBackendValidation()
+        try await store.save(
+            OfflineSnapshotDraft(scope: subjectsScope, allowlistedPayload: Data("subjects-v1".utf8)),
+            grant: try signer.receipt(scope: subjectsScope, clock: clock, authVersion: 1)
+        )
+        try await store.save(
+            OfflineSnapshotDraft(scope: dashboardScope, allowlistedPayload: Data("dashboard-v2".utf8)),
+            grant: try signer.receipt(scope: dashboardScope, clock: clock, authVersion: 2)
+        )
+
+        let hint = PortalContext(
+            profileID: subjectsScope.userID,
+            schoolID: subjectsScope.institutionID,
+            role: .student
+        )
+        await #expect(throws: OfflinePersistenceError.contextMismatch) {
+            try await store.discoverOfflineAccess(matching: hint)
+        }
+    }
+
+    @Test func connectivityLossDiscoversFirstFetchGrantForActiveContext() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        let signer = OfflineTestGrantSigner()
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        await store.allowAccessAfterBackendValidation()
+        let grant = try signer.receipt(scope: scope, clock: clock)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("first-online-fetch".utf8)),
+            grant: grant
+        )
+
+        let hint = PortalContext(profileID: scope.userID, schoolID: scope.institutionID, role: .student)
+        let context = OfflineAuthorizedContext(
+            scope: scope,
+            grantID: grant.claims.jti,
+            backendValidatedAt: Date(timeIntervalSince1970: TimeInterval(grant.backendValidatedAt))
+        )
+        let discovered = try await OfflinePersistenceRuntime.verifiedAccessForConnectivityLoss(
+            matching: hint,
+            existingContext: context,
+            authorizedScopes: [scope],
+            using: store
+        )
+
+        #expect(discovered?.context.userID == scope.userID)
+        #expect(discovered?.scopes == [scope])
+        #expect(try await store.read(scope: scope)?.payload == Data("first-online-fetch".utf8))
+    }
+
+    @Test func connectivityLossCannotUsePersistedGrantWithoutCurrentProcessAuthorization() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        await store.allowAccessAfterBackendValidation()
+        let scope = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        try await store.save(
+            OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("previous-process".utf8)),
+            grant: OfflineTestGrantSigner().receipt(scope: scope, clock: clock)
+        )
+        let hint = PortalContext(
+            profileID: scope.userID,
+            schoolID: scope.institutionID,
+            role: .student
+        )
+
+        let persisted = try #require(try await store.discoverOfflineAccess(matching: hint))
+        let access = try await OfflinePersistenceRuntime.verifiedAccessForConnectivityLoss(
+            matching: hint,
+            existingContext: nil,
+            authorizedScopes: [],
+            using: store
+        )
+
+        #expect(persisted.scopes == [scope])
+        #expect(access == nil)
+    }
+
+    @Test func foregroundAuthorizationRejectsStaleGenerationOrContext() async throws {
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        let context = OfflineAuthorizedContext(
+            scope: scope,
+            grantID: "66666666-6666-4666-8666-666666666666",
+            backendValidatedAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        let portal = PortalContext(profileID: scope.userID, schoolID: scope.institutionID, role: .student)
+        let leaseID = UUID()
+
+        #expect(OfflinePersistenceRuntime.foregroundAuthorizationIsCurrent(
+            expectedGeneration: 7,
+            currentGeneration: 7,
+            expectedPortalContext: portal,
+            currentPortalContext: portal,
+            expectedOfflineContext: context,
+            currentOfflineContext: context,
+            expectedLeaseID: leaseID,
+            currentLeaseID: leaseID
+        ))
+        #expect(!OfflinePersistenceRuntime.foregroundAuthorizationIsCurrent(
+            expectedGeneration: 7,
+            currentGeneration: 8,
+            expectedPortalContext: portal,
+            currentPortalContext: portal,
+            expectedOfflineContext: context,
+            currentOfflineContext: context,
+            expectedLeaseID: leaseID,
+            currentLeaseID: leaseID
+        ))
+        #expect(!OfflinePersistenceRuntime.foregroundAuthorizationIsCurrent(
+            expectedGeneration: 7,
+            currentGeneration: 7,
+            expectedPortalContext: portal,
+            currentPortalContext: PortalContext(
+                profileID: scope.userID,
+                schoolID: "77777777-7777-4777-8777-777777777777",
+                role: .student
+            ),
+            expectedOfflineContext: context,
+            currentOfflineContext: context,
+            expectedLeaseID: leaseID,
+            currentLeaseID: leaseID
+        ))
+        #expect(!OfflinePersistenceRuntime.foregroundAuthorizationIsCurrent(
+            expectedGeneration: 7,
+            currentGeneration: 7,
+            expectedPortalContext: portal,
+            currentPortalContext: portal,
+            expectedOfflineContext: context,
+            currentOfflineContext: context,
+            expectedLeaseID: leaseID,
+            currentLeaseID: UUID()
+        ))
+    }
+
+    @Test func forbiddenResponseInvalidatesOnlyAffectedOfflinePartition() async throws {
+        let clock = MutableOfflineTestClock()
+        let vault = InMemoryOfflineKeyVault()
+        let subjects = try await makeUnfilteredScope(vault: vault, module: .subjects)
+        let schedule = try await makeUnfilteredScope(vault: vault, module: .schedule)
+        let signer = OfflineTestGrantSigner()
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
+        await store.allowAccessAfterBackendValidation()
+        for scope in [subjects, schedule] {
+            try await store.save(
+                OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data(scope.module.rawValue.utf8)),
+                grant: signer.receipt(scope: scope, clock: clock)
+            )
+        }
+
+        try await store.authorizationRejected(statusCode: 403, scope: subjects)
+
+        let hint = PortalContext(profileID: subjects.userID, schoolID: subjects.institutionID, role: .student)
+        let remaining = try await store.discoverOfflineAccess(matching: hint)
+        #expect(remaining?.scopes == [schedule])
+        #expect(try await store.read(scope: subjects) == nil)
+        #expect(try await store.read(scope: schedule)?.payload == Data("schedule".utf8))
     }
 
     @Test func rejectedUnauthorizedSnapshotCannotBeRediscovered() async throws {
@@ -1351,14 +1574,40 @@ private func gradesRepositoryFixture() throws -> GradesRepositoryFixture {
 private func makeGradesRepository(
     http: any HTTPClient,
     cache: any StudentGradesOfflineCache,
-    receiptSource: any OfflineGrantReceiptSource
+    receiptSource: any OfflineGrantReceiptSource,
+    authentication: any AuthenticationRepository = GradesRepositoryTestAuthentication(),
+    authenticationChallengeHandler: @escaping @Sendable () async -> Void = {}
 ) throws -> StudentDashboardRemoteRepository {
     return StudentDashboardRemoteRepository(
         httpClient: http,
-        authenticationRepository: GradesRepositoryTestAuthentication(),
+        authenticationRepository: authentication,
         offlineGrantSource: receiptSource,
-        gradesOfflineCache: cache
+        gradesOfflineCache: cache,
+        authenticationChallengeHandler: authenticationChallengeHandler
     )
+}
+
+private actor TransientRefreshTestAuthentication: AuthenticationRepository {
+    private(set) var refreshCalls = 0
+
+    func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot {
+        throw AuthenticationError.noActiveSession
+    }
+    func restoreSession() async throws -> AuthenticatedUserSnapshot? { nil }
+    func currentUser() async -> AuthenticatedUserSnapshot? { nil }
+    func validAccessToken() async throws -> String { "synthetic-stale-access-token" }
+    func refreshAccessToken(afterUnauthorizedAccessToken token: String) async throws -> String {
+        refreshCalls += 1
+        throw AuthenticationError.networkUnavailable
+    }
+    func logout() async throws {}
+    func logoutAll() async throws {}
+}
+
+private actor OfflineAuthenticationChallengeSpy {
+    private(set) var challengeCount = 0
+    func record() { challengeCount += 1 }
+    func count() -> Int { challengeCount }
 }
 
 private struct GradesRepositoryTestAuthentication: AuthenticationRepository {
@@ -1570,16 +1819,24 @@ private struct OfflineTestGrantSigner {
         return OfflinePublicJWK(kty: key.kty, crv: key.crv, x: key.x, y: key.y)
     }
 
-    func receipt(scope: OfflineSnapshotScope, clock: any OfflineMonotonicClock) throws -> OfflineGrantReceipt {
+    func receipt(
+        scope: OfflineSnapshotScope,
+        clock: any OfflineMonotonicClock,
+        authVersion: Int = 1
+    ) throws -> OfflineGrantReceipt {
         try OfflineGrantVerifier(clock: clock).verifyOnline(
-            compactGrant(for: scope),
+            compactGrant(for: scope, authVersion: authVersion),
             keySet: keySet,
             expectedScope: scope,
             backendIssuedAt: serverTime
         )
     }
 
-    func compactGrant(for scope: OfflineSnapshotScope, issuedAt: Date? = nil) throws -> String {
+    func compactGrant(
+        for scope: OfflineSnapshotScope,
+        issuedAt: Date? = nil,
+        authVersion: Int = 1
+    ) throws -> String {
         let now = Int64((issuedAt ?? serverTime).timeIntervalSince1970)
         let header: [String: Any] = ["alg": "ES256", "kid": "synthetic-kid", "typ": "lumino-offline-grant+jwt"]
         let module: [String: Any] = ["module": scope.module.rawValue, "methods": ["GET"], "filters": scope.filters]
@@ -1588,7 +1845,7 @@ private struct OfflineTestGrantSigner {
             "jti": UUID().uuidString.lowercased(), "iat": now, "nbf": now, "exp": now + 8 * 60 * 60,
             "sub": scope.userID, "sid": scope.sessionID, "cnf": ["jkt": scope.deviceThumbprint],
             "schoolId": scope.institutionID, "role": scope.role, "studentId": scope.studentID,
-            "authVersion": 1, "contextRevision": scope.contextRevision, "modules": [module],
+            "authVersion": authVersion, "contextRevision": scope.contextRevision, "modules": [module],
             "scope": "READ_ONLY_LOCAL"
         ]
         let encodedHeader = Self.base64URL(try JSONSerialization.data(withJSONObject: header, options: [.sortedKeys]))

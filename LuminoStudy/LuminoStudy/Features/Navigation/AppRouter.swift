@@ -16,6 +16,7 @@ final class AppRouter: ObservableObject {
     @Published private(set) var logoutFailureMessage: String?
     @Published private(set) var logoutFailureAction: SessionEndingAction?
     @Published private(set) var isOfflinePortal = false
+    @Published private(set) var requiresOnlineRevalidation = false
 
     private let authenticationRepository: any AuthenticationRepository
     private let preferenceStore: any PortalContextPreferenceStore
@@ -62,43 +63,22 @@ final class AppRouter: ObservableObject {
         acceptAuthenticatedSnapshot(snapshot)
     }
 
-    /// Enters read-only portal routing only after OfflinePersistenceRuntime has
-    /// reconstructed this context from a verified device-bound grant.
-    @discardableResult
-    func completeOfflineStartup(_ verified: OfflineAuthorizedContext, matching hint: PortalContext) -> Bool {
-        guard verified.userID == hint.profileID,
-              verified.institutionID == hint.schoolID,
-              verified.role == hint.role.rawValue,
-              hint.role == .student,
-              UUID(uuidString: verified.userID) != nil,
-              UUID(uuidString: verified.institutionID) != nil,
-              snapshot == nil else { return false }
-        cancelPendingSelection()
-        activeContext = hint
-        selectedSchoolID = hint.schoolID
-        isOfflinePortal = true
+    func offlineAuthorizationExpired() {
+        guard route == .portal, activeContext != nil else { return }
+        requiresOnlineRevalidation = true
         statusMessage = nil
-        contextGeneration = UUID()
-        route = .portal
-        return true
     }
 
-    /// Revalidates the current session once connectivity returns. Temporary transport
-    /// failures preserve only the already verified offline lease; authorization failures
-    /// close and purge the local route before returning to login.
+    /// Revalidates the active session and selected context after connectivity returns or
+    /// the offline authorization expires. Failed verification keeps academic data hidden.
     @discardableResult
     func revalidateOfflineSessionAfterConnectivity() async -> Bool {
         guard route == .portal, let activeContext else { return false }
-        guard isOfflinePortal else { return true }
+        guard isOfflinePortal || requiresOnlineRevalidation || OfflinePersistenceRuntime.isOfflineSession else { return true }
         let selectedContext = activeContext
         let generation = contextGeneration
         do {
-            guard let freshSnapshot = try await authenticationRepository.restoreSession() else {
-                guard isCurrentOfflineContext(selectedContext, generation: generation) else { return false }
-                onOfflineContextInvalidated?()
-                authenticationDidChange(nil)
-                return false
-            }
+            let freshSnapshot = try await authenticationRepository.revalidateAuthorizedContext()
             guard isCurrentOfflineContext(selectedContext, generation: generation) else { return false }
             guard freshSnapshot.profile.id == selectedContext.profileID,
                   AuthorizedPortalContexts.contains(selectedContext, in: freshSnapshot) else {
@@ -109,12 +89,14 @@ final class AppRouter: ObservableObject {
             snapshot = freshSnapshot
             selectedSchoolID = selectedContext.schoolID
             isOfflinePortal = false
+            requiresOnlineRevalidation = false
             statusMessage = nil
             preferenceStore.save(selectedContext)
             await onOfflineContextValidated?(selectedContext)
             guard contextGeneration == generation,
                   activeContext == selectedContext,
-                  !isOfflinePortal else { return false }
+                  !isOfflinePortal,
+                  !requiresOnlineRevalidation else { return false }
             return true
         } catch let error as AuthenticationError {
             guard isCurrentOfflineContext(selectedContext, generation: generation) else { return false }
@@ -135,7 +117,9 @@ final class AppRouter: ObservableObject {
     }
 
     private func isCurrentOfflineContext(_ context: PortalContext, generation: UUID) -> Bool {
-        contextGeneration == generation && activeContext == context && isOfflinePortal
+        contextGeneration == generation
+            && activeContext == context
+            && (isOfflinePortal || requiresOnlineRevalidation || OfflinePersistenceRuntime.isOfflineSession)
     }
 
     func authenticationDidChange(_ snapshot: AuthenticatedUserSnapshot?) {
@@ -145,6 +129,7 @@ final class AppRouter: ObservableObject {
             }
             clearInMemoryContext()
             isOfflinePortal = false
+            requiresOnlineRevalidation = false
             route = .login
             statusMessage = nil
             return
@@ -432,6 +417,7 @@ final class AppRouter: ObservableObject {
         selectedSchoolID = context.schoolID
         activeContext = context
         isOfflinePortal = false
+        requiresOnlineRevalidation = false
         if persist { preferenceStore.save(context) }
         route = .portal
         statusMessage = nil
@@ -458,6 +444,7 @@ final class AppRouter: ObservableObject {
         invalidatePortalContext()
         selectedSchoolID = nil
         isOfflinePortal = false
+        requiresOnlineRevalidation = false
         if !keepSnapshot { snapshot = nil }
         clearLogoutFailure()
     }

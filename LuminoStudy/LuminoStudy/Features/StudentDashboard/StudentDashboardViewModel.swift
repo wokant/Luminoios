@@ -111,24 +111,87 @@ final class StudentDashboardViewModel: ObservableObject {
         let request = Task { try await executeLoadSubjects(context: context) }
         subjectsRequestTask = request
         defer { if subjectsGeneration == generation { subjectsRequestTask = nil } }
+        var requestReturned = false
         do {
             let subjects = try await request.value
-            try Task.checkCancellation()
-            guard subjectsGeneration == generation else { return }
+            requestReturned = true
+#if DEBUG
+            let requestWasCancelled = Task.isCancelled
+            let requestGenerationIsCurrent = subjectsGeneration == generation
+            let returnedReceipt = Task.detached(priority: .utility) {
+                await UITestOfflinePersistenceDiagnostics.record(
+                    event: "subjects_request_returned",
+                    fields: [
+                        "requestCancelled": requestWasCancelled,
+                        "generationCurrent": requestGenerationIsCurrent,
+                    ]
+                )
+            }
+            await returnedReceipt.value
+#endif
+            guard subjectsGeneration == generation else {
+                await recordSubjectsOutcome(returned: true, cancelled: false, failed: false, current: false, applied: false)
+                return
+            }
             subjectsState = subjects.isEmpty ? .empty : .success(subjects)
+            await recordSubjectsOutcome(returned: true, cancelled: false, failed: false, current: true, applied: true)
         } catch let failure as StudentDashboardFailure {
-            guard subjectsGeneration == generation else { return }
-            if failure == .unauthorized { expireSession(); return }
-            if failure == .secureStorage { clearAcademicDataAfterStorageFailure(); return }
+            guard subjectsGeneration == generation else {
+                await recordSubjectsOutcome(returned: requestReturned, cancelled: false, failed: true, current: false, applied: false)
+                return
+            }
+            if failure == .unauthorized {
+                expireSession()
+                await recordSubjectsOutcome(returned: requestReturned, cancelled: false, failed: true, current: true, applied: true)
+                return
+            }
+            if failure == .secureStorage {
+                clearAcademicDataAfterStorageFailure()
+                await recordSubjectsOutcome(returned: requestReturned, cancelled: false, failed: true, current: true, applied: true)
+                return
+            }
             subjectsState = .failure(failure)
+            await recordSubjectsOutcome(returned: requestReturned, cancelled: false, failed: true, current: true, applied: true)
         } catch is CancellationError {
-            guard subjectsGeneration == generation else { return }
+            guard subjectsGeneration == generation else {
+                await recordSubjectsOutcome(returned: requestReturned, cancelled: true, failed: false, current: false, applied: false)
+                return
+            }
             subjectsState = .idle
+            await recordSubjectsOutcome(returned: requestReturned, cancelled: true, failed: false, current: true, applied: true)
         } catch {
-            guard subjectsGeneration == generation else { return }
+            guard subjectsGeneration == generation else {
+                await recordSubjectsOutcome(returned: requestReturned, cancelled: false, failed: true, current: false, applied: false)
+                return
+            }
             subjectsState = .failure(.unexpected)
+            await recordSubjectsOutcome(returned: requestReturned, cancelled: false, failed: true, current: true, applied: true)
         }
     }
+
+#if DEBUG
+    private func recordSubjectsOutcome(
+        returned: Bool,
+        cancelled: Bool,
+        failed: Bool,
+        current: Bool,
+        applied: Bool
+    ) async {
+        let receipt = Task.detached(priority: .utility) {
+            await UITestOfflinePersistenceDiagnostics.record(
+                event: "subjects_view_model_outcome",
+                fields: [
+                    "requestReturned": returned,
+                    "requestCancelled": cancelled,
+                    "requestFailed": failed,
+                    "generationCurrent": current,
+                    "stateApplied": applied,
+                ]
+            )
+        }
+        await receipt.value
+    }
+#endif
 
     func load(context: StudentDashboardContext) async {
 #if DEBUG
