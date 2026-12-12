@@ -48,6 +48,12 @@ nonisolated enum StudentAttendanceViewState: Equatable, Sendable {
     case failure(StudentDashboardFailure)
 }
 
+private struct StudentAcademicLoadKey: Equatable {
+    let context: StudentDashboardContext
+    let academicPeriodId: String?
+    let attendanceFilters: StudentAttendanceFilters?
+}
+
 @MainActor
 final class StudentDashboardViewModel: ObservableObject {
     @Published private(set) var state: StudentDashboardViewState = .idle
@@ -70,6 +76,10 @@ final class StudentDashboardViewModel: ObservableObject {
     private var scheduleGeneration: UInt64 = 0
     private var gradesGeneration: UInt64 = 0
     private var attendanceGeneration: UInt64 = 0
+    private var subjectsRequestKey: StudentAcademicLoadKey?
+    private var scheduleRequestKey: StudentAcademicLoadKey?
+    private var gradesRequestKey: StudentAcademicLoadKey?
+    private var attendanceRequestKey: StudentAcademicLoadKey?
     private var dashboardRequestTask: Task<StudentDashboard, Error>?
     private var subjectsRequestTask: Task<[StudentDashboardSubject], Error>?
     private var subjectDetailRequestTask: Task<StudentSubjectDetail, Error>?
@@ -104,13 +114,24 @@ final class StudentDashboardViewModel: ObservableObject {
     }
 
     func loadSubjects(context: StudentDashboardContext) async {
+        let requestKey = StudentAcademicLoadKey(context: context, academicPeriodId: nil, attendanceFilters: nil)
+        if subjectsRequestKey == requestKey, let activeRequest = subjectsRequestTask {
+            _ = try? await activeRequest.value
+            return
+        }
         subjectsRequestTask?.cancel()
         subjectsGeneration &+= 1
         let generation = subjectsGeneration
         subjectsState = .loading
         let request = Task { try await executeLoadSubjects(context: context) }
         subjectsRequestTask = request
-        defer { if subjectsGeneration == generation { subjectsRequestTask = nil } }
+        subjectsRequestKey = requestKey
+        defer {
+            if subjectsGeneration == generation {
+                subjectsRequestTask = nil
+                subjectsRequestKey = nil
+            }
+        }
         var requestReturned = false
         do {
             let subjects = try await request.value
@@ -226,13 +247,24 @@ final class StudentDashboardViewModel: ObservableObject {
     }
 
     func loadSchedule(context: StudentDashboardContext) async {
+        let requestKey = StudentAcademicLoadKey(context: context, academicPeriodId: nil, attendanceFilters: nil)
+        if scheduleRequestKey == requestKey, let activeRequest = scheduleRequestTask {
+            _ = try? await activeRequest.value
+            return
+        }
         scheduleRequestTask?.cancel()
         scheduleGeneration &+= 1
         let generation = scheduleGeneration
         scheduleState = .loading
         let request = Task { try await executeLoadSchedule(context: context) }
         scheduleRequestTask = request
-        defer { if scheduleGeneration == generation { scheduleRequestTask = nil } }
+        scheduleRequestKey = requestKey
+        defer {
+            if scheduleGeneration == generation {
+                scheduleRequestTask = nil
+                scheduleRequestKey = nil
+            }
+        }
         do {
             let entries = try await request.value
             try Task.checkCancellation()
@@ -253,13 +285,24 @@ final class StudentDashboardViewModel: ObservableObject {
     }
 
     func loadGrades(context: StudentDashboardContext, academicPeriodId: String? = nil) async {
+        let requestKey = StudentAcademicLoadKey(context: context, academicPeriodId: academicPeriodId, attendanceFilters: nil)
+        if gradesRequestKey == requestKey, let activeRequest = gradesRequestTask {
+            _ = try? await activeRequest.value
+            return
+        }
         gradesRequestTask?.cancel()
         gradesGeneration &+= 1
         let generation = gradesGeneration
         gradesState = .loading
         let request = Task { try await executeLoadGrades(context: context, academicPeriodId: academicPeriodId) }
         gradesRequestTask = request
-        defer { if gradesGeneration == generation { gradesRequestTask = nil } }
+        gradesRequestKey = requestKey
+        defer {
+            if gradesGeneration == generation {
+                gradesRequestTask = nil
+                gradesRequestKey = nil
+            }
+        }
         do {
             let grades = try await request.value
             try Task.checkCancellation()
@@ -280,13 +323,24 @@ final class StudentDashboardViewModel: ObservableObject {
     }
 
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters = StudentAttendanceFilters()) async {
+        let requestKey = StudentAcademicLoadKey(context: context, academicPeriodId: nil, attendanceFilters: filters)
+        if attendanceRequestKey == requestKey, let activeRequest = attendanceRequestTask {
+            _ = try? await activeRequest.value
+            return
+        }
         attendanceRequestTask?.cancel()
         attendanceGeneration &+= 1
         let generation = attendanceGeneration
         attendanceState = .loading
         let request = Task { try await executeLoadAttendance(context: context, filters: filters) }
         attendanceRequestTask = request
-        defer { if attendanceGeneration == generation { attendanceRequestTask = nil } }
+        attendanceRequestKey = requestKey
+        defer {
+            if attendanceGeneration == generation {
+                attendanceRequestTask = nil
+                attendanceRequestKey = nil
+            }
+        }
         do {
             let attendance = try await request.value
             try Task.checkCancellation()
@@ -353,6 +407,10 @@ final class StudentDashboardViewModel: ObservableObject {
         scheduleRequestTask = nil
         gradesRequestTask = nil
         attendanceRequestTask = nil
+        subjectsRequestKey = nil
+        scheduleRequestKey = nil
+        gradesRequestKey = nil
+        attendanceRequestKey = nil
     }
 
     private func expireSession() {

@@ -569,6 +569,83 @@ struct StudentDashboardTests {
     }
 
     @Test @MainActor
+    func identicalSubjectsLoadsShareOneInFlightRequest() async {
+        let repository = SingleFlightSubjectsRepository()
+        let viewModel = StudentDashboardViewModel(repository: repository)
+        let context = StudentDashboardContext(schoolId: "synthetic-school", academicYearId: "synthetic-year")
+
+        let firstLoad = Task { await viewModel.loadSubjects(context: context) }
+        await repository.waitUntilRequested()
+        let duplicateLoad = Task { await viewModel.loadSubjects(context: context) }
+
+        #expect(await repository.requestCount() == 1)
+        await repository.complete(with: [])
+        await firstLoad.value
+        await duplicateLoad.value
+        #expect(viewModel.subjectsState == .empty)
+        #expect(await repository.requestCount() == 1)
+    }
+
+    @Test @MainActor
+    func reconnectForegroundAndManualRefreshesShareOneRequestPerAcademicModule() async {
+        let repository = SingleFlightAcademicModulesRepository()
+        let viewModel = StudentDashboardViewModel(repository: repository)
+        let context = StudentDashboardContext(schoolId: "synthetic-school", academicYearId: "synthetic-year")
+        let filters = StudentAttendanceFilters(academicPeriodId: "synthetic-period", subjectId: "synthetic-subject")
+
+        let initialLoads = [
+            Task { await viewModel.loadSubjects(context: context) },
+            Task { await viewModel.loadSchedule(context: context) },
+            Task { await viewModel.loadGrades(context: context, academicPeriodId: "synthetic-period") },
+            Task { await viewModel.loadAttendance(context: context, filters: filters) },
+        ]
+        for module in ["subjects", "schedule", "grades", "attendance"] {
+            await repository.waitUntilRequested(module)
+        }
+
+        // Model reconnect, foreground, and pull-to-refresh arriving together for each active view.
+        var coalescedLoads: [Task<Void, Never>] = []
+        for _ in 0..<3 {
+            coalescedLoads += [
+                Task { await viewModel.loadSubjects(context: context) },
+                Task { await viewModel.loadSchedule(context: context) },
+                Task { await viewModel.loadGrades(context: context, academicPeriodId: "synthetic-period") },
+                Task { await viewModel.loadAttendance(context: context, filters: filters) },
+            ]
+            await Task.yield()
+        }
+        #expect(await repository.requestCounts() == ["subjects": 1, "schedule": 1, "grades": 1, "attendance": 1])
+
+        await repository.completeSubjects([])
+        await repository.completeSchedule([])
+        await repository.completeGrades(StudentGrades(
+            hasActiveEnrollment: true, academicYearName: "Synthetic 2026", periods: [], items: [], summaries: []
+        ))
+        await repository.completeAttendance(StudentAttendance(
+            hasActiveEnrollment: true,
+            academicYearName: "Synthetic 2026",
+            periods: [],
+            items: [],
+            summary: StudentAttendanceSummary(total: 0, present: 0, absent: 0, late: 0, justified: 0, attendancePercentage: nil)
+        ))
+        for load in initialLoads + coalescedLoads { await load.value }
+
+        #expect(viewModel.subjectsState == .empty)
+        #expect(viewModel.scheduleState == .empty)
+        #expect(viewModel.gradesState == .empty(StudentGrades(
+            hasActiveEnrollment: true, academicYearName: "Synthetic 2026", periods: [], items: [], summaries: []
+        )))
+        #expect(viewModel.attendanceState == .empty(StudentAttendance(
+            hasActiveEnrollment: true,
+            academicYearName: "Synthetic 2026",
+            periods: [],
+            items: [],
+            summary: StudentAttendanceSummary(total: 0, present: 0, absent: 0, late: 0, justified: 0, attendancePercentage: nil)
+        )))
+        #expect(await repository.requestCounts() == ["subjects": 1, "schedule": 1, "grades": 1, "attendance": 1])
+    }
+
+    @Test @MainActor
     func ignoresNonCooperativeDashboardResponseFromPreviousContext() async {
         let repository = NonCooperativeDashboardRepository()
         let viewModel = StudentDashboardViewModel(repository: repository)
@@ -931,6 +1008,97 @@ private actor NonCooperativeDashboardRepository: StudentDashboardRepository {
     func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] { [] }
     func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades { throw StudentDashboardFailure.unexpected }
     func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance { throw StudentDashboardFailure.unexpected }
+}
+
+private actor SingleFlightSubjectsRepository: StudentDashboardRepository {
+    private var requests = 0
+    private var pending: CheckedContinuation<[StudentDashboardSubject], any Error>?
+    private var startedWaiter: CheckedContinuation<Void, Never>?
+
+    func loadSubjects(context: StudentDashboardContext) async throws -> [StudentDashboardSubject] {
+        requests += 1
+        startedWaiter?.resume()
+        startedWaiter = nil
+        return try await withCheckedThrowingContinuation { pending = $0 }
+    }
+
+    func requestCount() -> Int { requests }
+
+    func waitUntilRequested() async {
+        guard requests == 0 else { return }
+        await withCheckedContinuation { startedWaiter = $0 }
+    }
+
+    func complete(with subjects: [StudentDashboardSubject]) {
+        pending?.resume(returning: subjects)
+        pending = nil
+    }
+
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard { throw StudentDashboardFailure.unexpected }
+}
+
+private actor SingleFlightAcademicModulesRepository: StudentDashboardRepository {
+    private var counts = ["subjects": 0, "schedule": 0, "grades": 0, "attendance": 0]
+    private var started: [String: CheckedContinuation<Void, Never>] = [:]
+    private var subjectResult: CheckedContinuation<[StudentDashboardSubject], any Error>?
+    private var scheduleResult: CheckedContinuation<[StudentDashboardScheduleEntry], any Error>?
+    private var gradesResult: CheckedContinuation<StudentGrades, any Error>?
+    private var attendanceResult: CheckedContinuation<StudentAttendance, any Error>?
+
+    func loadSubjects(context: StudentDashboardContext) async throws -> [StudentDashboardSubject] {
+        counts["subjects", default: 0] += 1
+        started.removeValue(forKey: "subjects")?.resume()
+        return try await withCheckedThrowingContinuation { subjectResult = $0 }
+    }
+
+    func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] {
+        counts["schedule", default: 0] += 1
+        started.removeValue(forKey: "schedule")?.resume()
+        return try await withCheckedThrowingContinuation { scheduleResult = $0 }
+    }
+
+    func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades {
+        counts["grades", default: 0] += 1
+        started.removeValue(forKey: "grades")?.resume()
+        return try await withCheckedThrowingContinuation { gradesResult = $0 }
+    }
+
+    func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance {
+        counts["attendance", default: 0] += 1
+        started.removeValue(forKey: "attendance")?.resume()
+        return try await withCheckedThrowingContinuation { attendanceResult = $0 }
+    }
+
+    func waitUntilRequested(_ module: String) async {
+        guard counts[module, default: 0] == 0 else { return }
+        await withCheckedContinuation { started[module] = $0 }
+    }
+
+    func requestCounts() -> [String: Int] { counts }
+
+    func completeSubjects(_ value: [StudentDashboardSubject]) {
+        subjectResult?.resume(returning: value)
+        subjectResult = nil
+    }
+
+    func completeSchedule(_ value: [StudentDashboardScheduleEntry]) {
+        scheduleResult?.resume(returning: value)
+        scheduleResult = nil
+    }
+
+    func completeGrades(_ value: StudentGrades) {
+        gradesResult?.resume(returning: value)
+        gradesResult = nil
+    }
+
+    func completeAttendance(_ value: StudentAttendance) {
+        attendanceResult?.resume(returning: value)
+        attendanceResult = nil
+    }
+
+    func load(context: StudentDashboardContext) async throws -> StudentDashboard {
+        throw StudentDashboardFailure.unexpected
+    }
 }
 
 private struct StaticAcademicDashboardRepository: StudentDashboardRepository {
