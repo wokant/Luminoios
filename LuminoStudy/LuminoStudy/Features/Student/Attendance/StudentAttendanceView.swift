@@ -271,3 +271,27 @@ struct StudentAttendancePresentationState: Equatable {
         }
     }
 }
+
+#if DEBUG
+#Preview("Asistencia · contenido ES · claro") {
+    StudentAcademicPreviewHost(scenario: .content) { models in StudentAttendanceView(viewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID()) }
+        .environment(\.locale, Locale(identifier: "es")).preferredColorScheme(.light)
+}
+
+#Preview("Asistencia · offline EN · oscuro") {
+    StudentAcademicPreviewHost(scenario: .offline) { models in StudentAttendanceView(viewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID()) }
+        .environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+
+#Preview("Asistencia · vacío") {
+    StudentAcademicPreviewHost(scenario: .empty) { models in StudentAttendanceView(viewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID()) }
+}
+
+#Preview("Asistencia · error de conexión") {
+    StudentAcademicPreviewHost(scenario: .unavailable) { models in StudentAttendanceView(viewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID()) }
+}
+
+#Preview("Asistencia · carga") {
+    StudentAcademicPreviewHost(scenario: .loading) { models in StudentAttendanceView(viewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID()) }
+}
+#endif

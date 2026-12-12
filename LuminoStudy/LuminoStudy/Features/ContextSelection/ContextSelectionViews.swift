@@ -380,3 +380,17 @@ struct ContextErrorView: View {
         .accessibilityIdentifier("contextErrorScreen")
     }
 }
+
+#if DEBUG
+#Preview("Selección de institución · ES · claro") {
+    InstitutionSelectionPreviewHost().preferredColorScheme(.light)
+}
+
+#Preview("Selección de institución · EN · oscuro") {
+    InstitutionSelectionPreviewHost().environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+
+#Preview("Selección de rol") {
+    RoleSelectionPreviewHost()
+}
+#endif

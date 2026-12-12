@@ -588,3 +588,35 @@ struct StudentDashboardView: View {
         return "\(score) / \(formattedNumber(maxScore))"
     }
 }
+
+#if DEBUG
+#Preview("Dashboard · contenido ES · claro") {
+    StudentAcademicPreviewHost(scenario: .content, loadsDashboard: true) { models in
+        StudentDashboardView(viewModel: models.dashboard, gradesViewModel: models.grades, attendanceViewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID())
+    }
+    .environment(\.locale, Locale(identifier: "es"))
+    .preferredColorScheme(.light)
+}
+#endif
+
+#if DEBUG
+#Preview("Dashboard · offline parcial EN · oscuro") {
+    StudentAcademicPreviewHost(scenario: .offline, loadsDashboard: true) { models in
+        StudentDashboardView(viewModel: models.dashboard, gradesViewModel: models.grades, attendanceViewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID())
+    }
+    .environment(\.locale, Locale(identifier: "en"))
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Dashboard · sin matrícula") {
+    StudentAcademicPreviewHost(scenario: .empty, loadsDashboard: true) { models in
+        StudentDashboardView(viewModel: models.dashboard, gradesViewModel: models.grades, attendanceViewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID())
+    }
+}
+
+#Preview("Dashboard · conexión requerida") {
+    StudentAcademicPreviewHost(scenario: .unavailable, loadsDashboard: true) { models in
+        StudentDashboardView(viewModel: models.dashboard, gradesViewModel: models.grades, attendanceViewModel: models.attendance, context: StudentAcademicPreviewFixtures.context, contextGeneration: UUID())
+    }
+}
+#endif
