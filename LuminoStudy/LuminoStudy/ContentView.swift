@@ -4,7 +4,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
-    @StateObject private var studentDashboardViewModel: StudentDashboardViewModel
+    @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -113,8 +113,8 @@ struct ContentView: View {
         #endif
         _router = StateObject(wrappedValue: appRouter)
         _loginViewModel = StateObject(wrappedValue: login)
-        _studentDashboardViewModel = StateObject(
-            wrappedValue: StudentDashboardViewModel(repository: dashboardRepository)
+        _studentAcademicViewModels = StateObject(
+            wrappedValue: StudentAcademicViewModels(repository: dashboardRepository)
         )
     }
 
@@ -154,7 +154,7 @@ struct ContentView: View {
             case .closingSession:
                 closingSessionView
             case .portal:
-                PortalShellView(router: router, studentDashboardViewModel: studentDashboardViewModel)
+                PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
             }
         }
         .environment(\.locale, selectedLanguage.locale)
