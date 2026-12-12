@@ -2384,7 +2384,7 @@ final class LuminoStudyUITests: XCTestCase {
     @MainActor
     func testSyntheticFixtureLoginOpensSingleAuthorizedPortal() throws {
         let app = XCUIApplication()
-        launch(app, scenario: "student")
+        launch(app, scenario: "student", dashboardFixture: true)
         XCTAssertTrue(app.textFields["loginEmailField"].waitForExistence(timeout: 5))
 
         app.textFields["loginEmailField"].tap()
@@ -2812,7 +2812,7 @@ final class LuminoStudyUITests: XCTestCase {
 
         for (scenario, tabTitles) in expectedTabs {
             let app = XCUIApplication()
-            launch(app, scenario: scenario)
+            launch(app, scenario: scenario, dashboardFixture: true)
             signInToFixture(app)
             XCTAssertTrue(app.buttons["portalContextMenu"].waitForExistence(timeout: 5))
             for title in tabTitles {

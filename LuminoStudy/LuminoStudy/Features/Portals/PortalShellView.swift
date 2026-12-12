@@ -10,7 +10,7 @@ private struct PortalTab: Hashable, Identifiable {
 struct PortalShellView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var router: AppRouter
-    @ObservedObject var studentDashboardViewModel: StudentDashboardViewModel
+    @ObservedObject var studentAcademicViewModels: StudentAcademicViewModels
     @State private var selectedTab: String = ""
     @State private var showsLogoutAllConfirmation = false
     @State private var isGradesDestinationActive = false
@@ -33,7 +33,7 @@ struct PortalShellView: View {
                             role: context.role,
                             contextGeneration: router.contextGeneration,
                             router: router,
-                            studentDashboardViewModel: studentDashboardViewModel,
+                            studentAcademicViewModels: studentAcademicViewModels,
                             isGradesDestinationActive: $isGradesDestinationActive,
                             selectedGradesPeriodID: $selectedGradesPeriodID,
                             isAttendanceDestinationActive: $isAttendanceDestinationActive,
@@ -69,7 +69,7 @@ struct PortalShellView: View {
             selectedGradesPeriodID = ""
             isAttendanceDestinationActive = false
             selectedAttendancePeriodID = ""
-            studentDashboardViewModel.clear()
+            studentAcademicViewModels.clear()
         }
         .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineConnectivityRestored)) { _ in
             Task {
@@ -88,11 +88,11 @@ struct PortalShellView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .luminoOfflineAuthorizationRequired)) { _ in
-            studentDashboardViewModel.clear()
+            studentAcademicViewModels.clear()
             router.offlineAuthorizationExpired()
             NotificationCenter.default.post(name: .luminoOfflineConnectivityRestored, object: nil)
         }
-        .onChange(of: studentDashboardViewModel.sessionExpired) { _, expired in
+        .onChange(of: studentAcademicViewModels.sessionExpired) { _, expired in
             guard expired else { return }
             router.sessionExpiredFromPortal()
         }
@@ -112,10 +112,10 @@ struct PortalShellView: View {
             guard !router.requiresOnlineRevalidation,
                   let context = router.activeContext,
                   context.role == .student else {
-                studentDashboardViewModel.clear()
+                studentAcademicViewModels.clear()
                 return
             }
-            await studentDashboardViewModel.load(
+            await studentAcademicViewModels.dashboard.load(
                 context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
             )
         }
@@ -154,7 +154,7 @@ struct PortalShellView: View {
             offlineSelectionHint: context
         )
         if isAttendanceDestinationActive {
-            await studentDashboardViewModel.loadAttendance(
+            await studentAcademicViewModels.attendance.load(
                 context: dashboardContext,
                 filters: StudentAttendanceFilters(
                     academicPeriodId: selectedAttendancePeriodID.isEmpty ? nil : selectedAttendancePeriodID
@@ -164,16 +164,16 @@ struct PortalShellView: View {
         }
         switch selectedTab {
         case "Asignaturas":
-            await studentDashboardViewModel.loadSubjects(context: dashboardContext)
+            await studentAcademicViewModels.subjects.load(context: dashboardContext)
         case "Horario":
-            await studentDashboardViewModel.loadSchedule(context: dashboardContext)
+            await studentAcademicViewModels.schedule.load(context: dashboardContext)
         case "Más" where isGradesDestinationActive:
-            await studentDashboardViewModel.loadGrades(
+            await studentAcademicViewModels.grades.load(
                 context: dashboardContext,
                 academicPeriodId: selectedGradesPeriodID.isEmpty ? nil : selectedGradesPeriodID
             )
         case "Inicio":
-            await studentDashboardViewModel.load(context: dashboardContext)
+            await studentAcademicViewModels.dashboard.load(context: dashboardContext)
         default:
             break
         }
@@ -261,7 +261,7 @@ private struct PortalTabNavigationStack: View {
     let role: MobileRole
     let contextGeneration: UUID
     @ObservedObject private var router: AppRouter
-    @ObservedObject private var studentDashboardViewModel: StudentDashboardViewModel
+    @ObservedObject private var studentAcademicViewModels: StudentAcademicViewModels
     @Binding var isGradesDestinationActive: Bool
     @Binding var selectedGradesPeriodID: String
     @Binding var isAttendanceDestinationActive: Bool
@@ -274,7 +274,7 @@ private struct PortalTabNavigationStack: View {
         role: MobileRole,
         contextGeneration: UUID,
         router: AppRouter,
-        studentDashboardViewModel: StudentDashboardViewModel,
+        studentAcademicViewModels: StudentAcademicViewModels,
         isGradesDestinationActive: Binding<Bool>,
         selectedGradesPeriodID: Binding<String>,
         isAttendanceDestinationActive: Binding<Bool>,
@@ -290,7 +290,7 @@ private struct PortalTabNavigationStack: View {
         _isAttendanceDestinationActive = isAttendanceDestinationActive
         _selectedAttendancePeriodID = selectedAttendancePeriodID
         _router = ObservedObject(wrappedValue: router)
-        _studentDashboardViewModel = ObservedObject(wrappedValue: studentDashboardViewModel)
+        _studentAcademicViewModels = ObservedObject(wrappedValue: studentAcademicViewModels)
     }
 
     var body: some View {
@@ -298,7 +298,9 @@ private struct PortalTabNavigationStack: View {
             Group {
                 if role == .student, tab.title == "Inicio", let context = router.activeContext {
                     StudentDashboardView(
-                        viewModel: studentDashboardViewModel,
+                        viewModel: studentAcademicViewModels.dashboard,
+                        gradesViewModel: studentAcademicViewModels.grades,
+                        attendanceViewModel: studentAcademicViewModels.attendance,
                         context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context),
                         contextGeneration: contextGeneration,
                         onAttendanceDestinationChange: { isAttendanceDestinationActive = $0 },
@@ -306,12 +308,12 @@ private struct PortalTabNavigationStack: View {
                     )
                 } else if role == .student, tab.title == "Asignaturas", let context = router.activeContext {
                     StudentSubjectsView(
-                        viewModel: studentDashboardViewModel,
+                        viewModel: studentAcademicViewModels.subjects,
                         context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
                     )
                 } else if role == .student, tab.title == "Horario", let context = router.activeContext {
                     StudentScheduleView(
-                        viewModel: studentDashboardViewModel,
+                        viewModel: studentAcademicViewModels.schedule,
                         context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
                     )
                 } else if tab.title == "Más" {
@@ -326,7 +328,7 @@ private struct PortalTabNavigationStack: View {
             .navigationDestination(for: PortalDestination.self) { destination in
                 if destination == .grades, role == .student, let context = router.activeContext {
                     StudentGradesView(
-                        viewModel: studentDashboardViewModel,
+                        viewModel: studentAcademicViewModels.grades,
                         context: StudentDashboardContext(
                             schoolId: context.schoolID,
                             offlineSelectionHint: context
@@ -338,7 +340,7 @@ private struct PortalTabNavigationStack: View {
                     .toolbar { contextToolbar }
                 } else if destination == .attendance, role == .student, let context = router.activeContext {
                     StudentAttendanceView(
-                        viewModel: studentDashboardViewModel,
+                        viewModel: studentAcademicViewModels.attendance,
                         context: StudentDashboardContext(
                             schoolId: context.schoolID,
                             offlineSelectionHint: context
