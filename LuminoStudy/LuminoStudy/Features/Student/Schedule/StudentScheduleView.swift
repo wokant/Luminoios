@@ -95,3 +95,27 @@ struct StudentScheduleView: View {
         return weekday == 1 ? 7 : weekday - 1
     }
 }
+
+#if DEBUG
+#Preview("Horarios · contenido ES · claro") {
+    StudentAcademicPreviewHost(scenario: .content) { models in StudentScheduleView(viewModel: models.schedule, context: StudentAcademicPreviewFixtures.context) }
+        .environment(\.locale, Locale(identifier: "es")).preferredColorScheme(.light)
+}
+
+#Preview("Horarios · offline EN · oscuro") {
+    StudentAcademicPreviewHost(scenario: .offline) { models in StudentScheduleView(viewModel: models.schedule, context: StudentAcademicPreviewFixtures.context) }
+        .environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+
+#Preview("Horarios · vacío") {
+    StudentAcademicPreviewHost(scenario: .empty) { models in StudentScheduleView(viewModel: models.schedule, context: StudentAcademicPreviewFixtures.context) }
+}
+
+#Preview("Horarios · error de conexión") {
+    StudentAcademicPreviewHost(scenario: .unavailable) { models in StudentScheduleView(viewModel: models.schedule, context: StudentAcademicPreviewFixtures.context) }
+}
+
+#Preview("Horarios · carga") {
+    StudentAcademicPreviewHost(scenario: .loading) { models in StudentScheduleView(viewModel: models.schedule, context: StudentAcademicPreviewFixtures.context) }
+}
+#endif

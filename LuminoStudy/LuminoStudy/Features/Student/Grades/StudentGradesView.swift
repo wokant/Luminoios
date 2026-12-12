@@ -213,3 +213,27 @@ struct StudentGradesView: View {
         locale.identifier.lowercased().hasPrefix("en") ? english : spanish
     }
 }
+
+#if DEBUG
+#Preview("Calificaciones · contenido ES · claro") {
+    StudentAcademicPreviewHost(scenario: .content) { models in StudentGradesView(viewModel: models.grades, context: StudentAcademicPreviewFixtures.context) }
+        .environment(\.locale, Locale(identifier: "es")).preferredColorScheme(.light)
+}
+
+#Preview("Calificaciones · offline EN · oscuro") {
+    StudentAcademicPreviewHost(scenario: .offline) { models in StudentGradesView(viewModel: models.grades, context: StudentAcademicPreviewFixtures.context) }
+        .environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+
+#Preview("Calificaciones · vacío") {
+    StudentAcademicPreviewHost(scenario: .empty) { models in StudentGradesView(viewModel: models.grades, context: StudentAcademicPreviewFixtures.context) }
+}
+
+#Preview("Calificaciones · error de conexión") {
+    StudentAcademicPreviewHost(scenario: .unavailable) { models in StudentGradesView(viewModel: models.grades, context: StudentAcademicPreviewFixtures.context) }
+}
+
+#Preview("Calificaciones · carga") {
+    StudentAcademicPreviewHost(scenario: .loading) { models in StudentGradesView(viewModel: models.grades, context: StudentAcademicPreviewFixtures.context) }
+}
+#endif

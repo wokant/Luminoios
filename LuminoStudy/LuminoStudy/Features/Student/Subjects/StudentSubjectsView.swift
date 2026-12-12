@@ -158,3 +158,27 @@ struct StudentSubjectsView: View {
     }
 
 }
+
+#if DEBUG
+#Preview("Materias · contenido ES · claro") {
+    StudentAcademicPreviewHost(scenario: .content) { models in StudentSubjectsView(viewModel: models.subjects, context: StudentAcademicPreviewFixtures.context) }
+        .environment(\.locale, Locale(identifier: "es")).preferredColorScheme(.light)
+}
+
+#Preview("Materias · offline EN · oscuro") {
+    StudentAcademicPreviewHost(scenario: .offline) { models in StudentSubjectsView(viewModel: models.subjects, context: StudentAcademicPreviewFixtures.context) }
+        .environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+
+#Preview("Materias · vacío") {
+    StudentAcademicPreviewHost(scenario: .empty) { models in StudentSubjectsView(viewModel: models.subjects, context: StudentAcademicPreviewFixtures.context) }
+}
+
+#Preview("Materias · error de conexión") {
+    StudentAcademicPreviewHost(scenario: .unavailable) { models in StudentSubjectsView(viewModel: models.subjects, context: StudentAcademicPreviewFixtures.context) }
+}
+
+#Preview("Materias · carga") {
+    StudentAcademicPreviewHost(scenario: .loading) { models in StudentSubjectsView(viewModel: models.subjects, context: StudentAcademicPreviewFixtures.context) }
+}
+#endif

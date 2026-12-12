@@ -5,6 +5,9 @@ struct OfflineSnapshotStatusBanner: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     @State private var showsOfflineStatus = false
+#if DEBUG
+    @Environment(\.offlineSnapshotPreviewStatus) private var previewStatus
+#endif
 
     var body: some View {
         Group {
@@ -12,25 +15,26 @@ struct OfflineSnapshotStatusBanner: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(localized("Consulta sin conexión", "Offline access"), systemImage: "checkmark.icloud")
                         .labelStyle(.titleAndIcon)
-                    if let validatedAt = OfflinePersistenceRuntime.offlineAuthorizationValidatedAt {
+                    if let validatedAt = offlineAuthorizationValidatedAt {
                         HStack(spacing: 4) {
                             Text(localized("Acceso validado", "Access verified"))
                             Text(validatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
                         }
                     }
-                    if let isFresh = OfflinePersistenceRuntime.lastSnapshotReadIsFresh {
+                    if let isFresh = snapshotIsFresh {
                         Text(isFresh
                             ? localized("Información actualizada", "Information is up to date")
                             : localized("Información desactualizada", "Information may be out of date"))
                     }
-                    if let updatedAt = OfflinePersistenceRuntime.lastSnapshotReadAt {
+                    if let updatedAt = snapshotUpdatedAt {
                         HStack(spacing: 4) {
                             Text(localized("Última actualización", "Last updated"))
                             Text(updatedAt, format: Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
                         }
                     }
 #if DEBUG
-                    if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
+                    if previewStatus == nil,
+                       ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
                         Button(localized("Reanudar conexión de prueba", "Resume test connection")) {
                             Task { @MainActor in
                                 await OfflinePersistenceRuntime.connectivityRestored()
@@ -62,8 +66,35 @@ struct OfflineSnapshotStatusBanner: View {
     }
 
     private func refreshOfflineStatus() {
+#if DEBUG
+        if let previewStatus {
+            showsOfflineStatus = previewStatus.isOffline
+            return
+        }
+#endif
         showsOfflineStatus = OfflinePersistenceRuntime.isOfflineSession
             || OfflinePersistenceRuntime.lastSnapshotReadWasOffline
+    }
+
+    private var offlineAuthorizationValidatedAt: Date? {
+#if DEBUG
+        if let previewStatus { return previewStatus.authorizationValidatedAt }
+#endif
+        return OfflinePersistenceRuntime.offlineAuthorizationValidatedAt
+    }
+
+    private var snapshotIsFresh: Bool? {
+#if DEBUG
+        if let previewStatus { return previewStatus.isFresh }
+#endif
+        return OfflinePersistenceRuntime.lastSnapshotReadIsFresh
+    }
+
+    private var snapshotUpdatedAt: Date? {
+#if DEBUG
+        if let previewStatus { return previewStatus.updatedAt }
+#endif
+        return OfflinePersistenceRuntime.lastSnapshotReadAt
     }
 
     private func localized(_ spanish: String, _ english: String) -> String {
@@ -71,9 +102,32 @@ struct OfflineSnapshotStatusBanner: View {
     }
 }
 
+#if DEBUG
+struct OfflineSnapshotPreviewStatus: Sendable {
+    let isOffline: Bool
+    let authorizationValidatedAt: Date?
+    let updatedAt: Date?
+    let isFresh: Bool?
+}
+
+private struct OfflineSnapshotPreviewStatusKey: EnvironmentKey {
+    static let defaultValue: OfflineSnapshotPreviewStatus? = nil
+}
+
+extension EnvironmentValues {
+    var offlineSnapshotPreviewStatus: OfflineSnapshotPreviewStatus? {
+        get { self[OfflineSnapshotPreviewStatusKey.self] }
+        set { self[OfflineSnapshotPreviewStatusKey.self] = newValue }
+    }
+}
+#endif
+
 struct DashboardSnapshotStatusBanner: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
+#if DEBUG
+    @Environment(\.offlineSnapshotPreviewStatus) private var previewStatus
+#endif
 
     let updatedAt: Date?
     let isFresh: Bool?
@@ -95,6 +149,7 @@ struct DashboardSnapshotStatusBanner: View {
             }
 #if DEBUG
             if isOffline,
+               previewStatus == nil,
                ProcessInfo.processInfo.arguments.contains("--ui-test-offline-signed-grant") {
                 Button(locale.identifier.lowercased().hasPrefix("en") ? "Resume test connection" : "Reanudar conexión de prueba") {
                     Task { @MainActor in
