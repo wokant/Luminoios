@@ -13,14 +13,14 @@ nonisolated enum StudentAttendanceViewState: Equatable, Sendable {
 final class StudentAttendanceViewModel: ObservableObject {
     @Published private(set) var state: StudentAttendanceViewState = .idle
 
-    private let loadAttendance: LoadStudentAttendance
+    private let repository: any StudentAttendanceRepository
     private let failureHandler: StudentAcademicFailureHandler
     private var generation: UInt64 = 0
     private var requestKey: StudentAcademicLoadKey?
     private var requestTask: Task<StudentAttendance, Error>?
 
-    init(repository: any StudentDashboardRepository, failureHandler: StudentAcademicFailureHandler) {
-        loadAttendance = LoadStudentAttendance(repository: repository)
+    init(repository: any StudentAttendanceRepository, failureHandler: StudentAcademicFailureHandler) {
+        self.repository = repository
         self.failureHandler = failureHandler
     }
 
@@ -42,7 +42,7 @@ final class StudentAttendanceViewModel: ObservableObject {
         generation &+= 1
         let requestGeneration = generation
         state = .loading
-        let request = Task { try await loadAttendance(context: context, filters: filters) }
+        let request = Task { try await repository.loadAttendance(context: context, filters: filters) }
         requestTask = request
         requestKey = key
         defer {

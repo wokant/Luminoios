@@ -5,6 +5,10 @@ private enum OfflineFallbackSuppressedError: Error {
     case request(HTTPClientError)
 }
 
+/// Composite adapter for student academic endpoints. Feature-specific DTOs and mappers live
+/// under `Data/Student/<Feature>`; this adapter intentionally centralizes authenticated HTTP
+/// refresh, grant/context validation, temporary-failure policy, and offline-cache coordination.
+/// Splitting it into endpoint wrappers would duplicate those security-sensitive cross-cutting rules.
 nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository {
     private let httpClient: any HTTPClient
     private let authenticationRepository: any AuthenticationRepository
@@ -150,7 +154,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 ),
                 as: ApiStudentSubjectDetailDto.self
             )
-            return StudentDashboardMapper.map(response)
+            return StudentSubjectsMapper.map(response)
         } catch let error as OfflineFallbackSuppressedError {
             throw map(error)
         } catch let error as HTTPClientError {
@@ -178,7 +182,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/subjects", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: [ApiStudentSubjectResponseDto].self
             )
-            let mapped = response.map(StudentDashboardMapper.mapSubject)
+            let mapped = response.map(StudentSubjectsMapper.mapSubject)
             if let hint = context.offlineSelectionHint {
                 await OfflinePersistenceRuntime.onlineResponseSucceeded(matching: hint)
                 await persistSubjects(response, hint: hint)
@@ -218,7 +222,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/schedule", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: [ApiStudentScheduleDto].self
             )
-            let mapped = response.map(StudentDashboardMapper.mapSchedule)
+            let mapped = response.map(StudentScheduleMapper.mapSchedule)
             if let hint = context.offlineSelectionHint {
                 await OfflinePersistenceRuntime.onlineResponseSucceeded(matching: hint)
                 await persistSchedule(response, hint: hint)
@@ -318,7 +322,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/grades", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: ApiStudentGradesResponseDto.self
             )
-            let mapped = StudentDashboardMapper.map(response)
+            let mapped = StudentGradesMapper.map(response)
             if let hint = context.offlineSelectionHint, let filters {
                 await gradesOfflineCache.onlineResponseSucceeded(matching: hint)
                 await persistGrades(response, filters: filters, hint: hint)
@@ -439,7 +443,7 @@ nonisolated struct StudentDashboardRemoteRepository: StudentDashboardRepository 
                 APIRequest(path: "student-portal/attendance", method: .get, bearerToken: token, headers: ["X-School-Id": context.schoolId], queryItems: queryItems),
                 as: ApiStudentAttendanceResponseDto.self
             )
-            let mapped = StudentDashboardMapper.map(response)
+            let mapped = StudentAttendanceMapper.map(response)
             if let hint = context.offlineSelectionHint, let offlineFilters {
                 await attendanceOfflineCache.onlineResponseSucceeded(matching: hint)
                 await persistAttendance(response, filters: offlineFilters, hint: hint)

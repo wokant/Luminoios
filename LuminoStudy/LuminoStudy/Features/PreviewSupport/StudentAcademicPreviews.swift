@@ -193,7 +193,7 @@ struct StudentAcademicPreviewHost<Content: View>: View {
             .environment(\.offlineSnapshotPreviewStatus, scenario == .offline ? StudentAcademicPreviewFixtures.offlineStatus : nil)
             .task {
                 guard loadsDashboard else { return }
-                await models.load(context: StudentAcademicPreviewFixtures.context)
+                await models.dashboard.load(context: StudentAcademicPreviewFixtures.context)
             }
     }
 }
@@ -256,6 +256,16 @@ private struct StudentContextPreviewPreferenceStore: PortalContextPreferenceStor
     func clear(profileID: String) {}
 }
 
+private struct StudentContextPreviewOfflineAuthenticationRepository: AuthenticationRepository {
+    func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot { throw AuthenticationError.noActiveSession }
+    func restoreSession() async throws -> AuthenticatedUserSnapshot? { nil }
+    func currentUser() async -> AuthenticatedUserSnapshot? { nil }
+    func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot { throw AuthenticationError.networkUnavailable }
+    func invalidateSession(ifAccessToken token: String) async throws {}
+    func logout() async throws {}
+    func logoutAll() async throws {}
+}
+
 @MainActor
 struct InstitutionSelectionPreviewHost: View {
     @StateObject private var router: AppRouter
@@ -289,6 +299,49 @@ struct RoleSelectionPreviewHost: View {
 
     var body: some View {
         NavigationStack { RoleSelectionView(router: router) }
+    }
+}
+
+@MainActor
+struct NoAuthorizedContextPreviewHost: View {
+    @StateObject private var router: AppRouter
+
+    init() {
+        let unavailableSnapshot = AuthenticatedUserSnapshot(
+            profile: StudentContextPreviewFixtures.profile,
+            memberships: [],
+            roles: [],
+            expiresIn: "15m"
+        )
+        let router = AppRouter(
+            authenticationRepository: StudentContextPreviewAuthenticationRepository(snapshot: unavailableSnapshot),
+            preferenceStore: StudentContextPreviewPreferenceStore()
+        )
+        router.completeStartup(with: unavailableSnapshot)
+        _router = StateObject(wrappedValue: router)
+    }
+
+    var body: some View {
+        NavigationStack { NoAuthorizedContextView(router: router) }
+    }
+}
+
+@MainActor
+struct ContextErrorPreviewHost: View {
+    @StateObject private var router: AppRouter
+
+    init() {
+        let router = AppRouter(
+            authenticationRepository: StudentContextPreviewOfflineAuthenticationRepository(),
+            preferenceStore: StudentContextPreviewPreferenceStore()
+        )
+        router.completeStartup(with: StudentContextPreviewFixtures.roleSnapshot)
+        _router = StateObject(wrappedValue: router)
+    }
+
+    var body: some View {
+        NavigationStack { ContextErrorView(router: router) }
+            .task { router.retryContextResolution() }
     }
 }
 

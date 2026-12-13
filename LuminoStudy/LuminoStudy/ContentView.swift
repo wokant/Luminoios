@@ -242,6 +242,11 @@ private struct UnconfiguredStudentDashboardRepository: StudentDashboardRepositor
     func load(context: StudentDashboardContext) async throws -> StudentDashboard {
         throw StudentDashboardFailure.networkUnavailable
     }
+    func loadSubjects(context: StudentDashboardContext) async throws -> [StudentDashboardSubject] { throw StudentDashboardFailure.networkUnavailable }
+    func loadSubjectDetail(context: StudentDashboardContext, assignmentId: String) async throws -> StudentSubjectDetail { throw StudentDashboardFailure.networkUnavailable }
+    func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] { throw StudentDashboardFailure.networkUnavailable }
+    func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades { throw StudentDashboardFailure.networkUnavailable }
+    func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance { throw StudentDashboardFailure.networkUnavailable }
 }
 
 #Preview {
@@ -452,6 +457,35 @@ private struct UITestStudentDashboardRepository: StudentDashboardRepository {
                     weightedAverage: "90"
                 )
             ]
+        )
+    }
+
+    func loadSubjects(context: StudentDashboardContext) async throws -> [StudentDashboardSubject] {
+        try await load(context: context).subjects
+    }
+
+    func loadSubjectDetail(context: StudentDashboardContext, assignmentId: String) async throws -> StudentSubjectDetail {
+        StudentSubjectDetail(
+            name: "Synthetic Mobile Mathematics", code: "MAT", classroomName: "Synthetic Mobile 9A", gradeLevel: "9",
+            teacherFirstName: "Synthetic", teacherLastName: "Teacher", academicYearName: "Synthetic School Year 2026",
+            startsOn: "2026-01-01", endsOn: "2026-12-31", schedule: [], publishedTasks: []
+        )
+    }
+
+    func loadSchedule(context: StudentDashboardContext) async throws -> [StudentDashboardScheduleEntry] {
+        try await load(context: context).schedule
+    }
+
+    func loadGrades(context: StudentDashboardContext, academicPeriodId: String?) async throws -> StudentGrades {
+        StudentGrades(
+            hasActiveEnrollment: true, academicYearName: "Synthetic School Year 2026", periods: [], items: [], summaries: []
+        )
+    }
+
+    func loadAttendance(context: StudentDashboardContext, filters: StudentAttendanceFilters) async throws -> StudentAttendance {
+        StudentAttendance(
+            hasActiveEnrollment: true, academicYearName: "Synthetic School Year 2026", periods: [], items: [],
+            summary: StudentAttendanceSummary(total: 0, present: 0, absent: 0, late: 0, justified: 0, attendancePercentage: nil)
         )
     }
 }

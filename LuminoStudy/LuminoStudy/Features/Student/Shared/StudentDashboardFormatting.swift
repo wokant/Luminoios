@@ -2,6 +2,17 @@ import SwiftUI
 import Foundation
 
 enum StudentDashboardFormatting {
+    static func number(_ rawValue: String) -> String {
+        guard let value = Decimal(string: rawValue, locale: Locale(identifier: "en_US_POSIX")) else {
+            return rawValue
+        }
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 4
+        return formatter.string(from: NSDecimalNumber(decimal: value)) ?? rawValue
+    }
+
     static func weekdayName(_ dayOfWeek: Double, locale: Locale) -> String {
         guard dayOfWeek.isFinite, dayOfWeek.rounded() == dayOfWeek,
               (1...7).contains(Int(dayOfWeek)) else {
@@ -16,7 +27,7 @@ enum StudentDashboardFormatting {
     private static func unavailableWeekdayName(locale: Locale) -> String {
         let languageCode = locale.language.languageCode?.identifier == "en" ? "en" : "es"
         let fallback = languageCode == "en" ? "Day unavailable" : "Día no disponible"
-        let appBundle = Bundle(for: StudentDashboardViewModel.self)
+        let appBundle = Bundle(for: StudentAcademicViewModels.self)
 
         guard let localizationPath = appBundle.path(forResource: languageCode, ofType: "lproj"),
               let localizationBundle = Bundle(path: localizationPath) else {
