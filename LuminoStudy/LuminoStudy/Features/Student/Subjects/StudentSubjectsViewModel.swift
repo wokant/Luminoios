@@ -21,8 +21,7 @@ final class StudentSubjectsViewModel: ObservableObject {
     @Published private(set) var state: StudentSubjectsViewState = .idle
     @Published private(set) var detailState: StudentSubjectDetailViewState = .idle
 
-    private let loadSubjects: LoadStudentSubjects
-    private let loadSubjectDetail: LoadStudentSubjectDetail
+    private let repository: any StudentSubjectsRepository
     private let failureHandler: StudentAcademicFailureHandler
     private var generation: UInt64 = 0
     private var detailGeneration: UInt64 = 0
@@ -30,9 +29,8 @@ final class StudentSubjectsViewModel: ObservableObject {
     private var requestTask: Task<[StudentDashboardSubject], Error>?
     private var detailRequestTask: Task<StudentSubjectDetail, Error>?
 
-    init(repository: any StudentDashboardRepository, failureHandler: StudentAcademicFailureHandler) {
-        loadSubjects = LoadStudentSubjects(repository: repository)
-        loadSubjectDetail = LoadStudentSubjectDetail(repository: repository)
+    init(repository: any StudentSubjectsRepository, failureHandler: StudentAcademicFailureHandler) {
+        self.repository = repository
         self.failureHandler = failureHandler
     }
 
@@ -65,7 +63,7 @@ final class StudentSubjectsViewModel: ObservableObject {
         generation &+= 1
         let requestGeneration = generation
         state = .loading
-        let request = Task { try await loadSubjects(context: context) }
+        let request = Task { try await repository.loadSubjects(context: context) }
         requestTask = request
         requestKey = key
         defer {
@@ -131,7 +129,7 @@ final class StudentSubjectsViewModel: ObservableObject {
         detailGeneration &+= 1
         let requestGeneration = detailGeneration
         detailState = .loading
-        let request = Task { try await loadSubjectDetail(context: context, assignmentId: assignmentId) }
+        let request = Task { try await repository.loadSubjectDetail(context: context, assignmentId: assignmentId) }
         detailRequestTask = request
         defer {
             if detailGeneration == requestGeneration { detailRequestTask = nil }

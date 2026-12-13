@@ -2027,9 +2027,23 @@ final class LuminoStudyUITests: XCTestCase {
                              "The refresh handler did not call the dashboard ViewModel; HTTP events: \(orderedSummary)")
         XCTAssertGreaterThan(afterMarkers.refreshRepositoryCalls, beforeRefresh.refreshRepositoryCalls,
                              "The ViewModel did not reach the authenticated repository; HTTP events: \(orderedSummary)")
-        XCTAssertEqual(relevantEvents.map(\.method), ["GET", "POST", "GET"], "Only the original request, one refresh, and one retry are expected: \(orderedSummary)")
-        XCTAssertEqual(relevantEvents.map(\.path), ["/api/v1/student-portal/dashboard", "/api/v1/auth/refresh", "/api/v1/student-portal/dashboard"])
-        XCTAssertEqual(relevantEvents.map(\.status), [401, 200, 200], "Expected GET 401 → refresh 200 → retry 200: \(orderedSummary)")
+        let eventSignature = relevantEvents.map { "\($0.method) \($0.path) \($0.status)" }
+        let revalidationBeforeRetry = [
+            "GET /api/v1/student-portal/dashboard 401",
+            "POST /api/v1/auth/refresh 200",
+            "GET /api/v1/auth/me 200",
+            "GET /api/v1/student-portal/dashboard 200",
+        ]
+        let revalidationAfterRetry = [
+            "GET /api/v1/student-portal/dashboard 401",
+            "POST /api/v1/auth/refresh 200",
+            "GET /api/v1/student-portal/dashboard 200",
+            "GET /api/v1/auth/me 200",
+        ]
+        XCTAssertTrue(
+            eventSignature == revalidationBeforeRetry || eventSignature == revalidationAfterRetry,
+            "Expected one expired dashboard request, one token refresh, one authorized-context revalidation, and one dashboard retry: \(orderedSummary)"
+        )
         XCTAssertGreaterThan(afterExpiry.expiryDelayMs, 0, "The proxy must delay the request until the originally issued JWT expires")
         let dashboardScroll = app.scrollViews.containing(.staticText, identifier: "studentDashboardStudentName").firstMatch
         XCTAssertTrue(dashboardScroll.waitForExistence(timeout: 10))
@@ -2258,10 +2272,20 @@ final class LuminoStudyUITests: XCTestCase {
         var current = try await mobileRefreshAudit(observerURL: observerURL)
         repeat {
             let events = Array(current.events.dropFirst(previous.events.count))
-            if events.count >= 3,
-               Array(events.prefix(3).map(\.method)) == ["GET", "POST", "GET"],
-               Array(events.prefix(3).map(\.path)) == ["/api/v1/student-portal/dashboard", "/api/v1/auth/refresh", "/api/v1/student-portal/dashboard"],
-               Array(events.prefix(3).map(\.status)) == [401, 200, 200] {
+            let signature = events.map { "\($0.method) \($0.path) \($0.status)" }
+            let revalidationBeforeRetry = [
+                "GET /api/v1/student-portal/dashboard 401",
+                "POST /api/v1/auth/refresh 200",
+                "GET /api/v1/auth/me 200",
+                "GET /api/v1/student-portal/dashboard 200",
+            ]
+            let revalidationAfterRetry = [
+                "GET /api/v1/student-portal/dashboard 401",
+                "POST /api/v1/auth/refresh 200",
+                "GET /api/v1/student-portal/dashboard 200",
+                "GET /api/v1/auth/me 200",
+            ]
+            if signature == revalidationBeforeRetry || signature == revalidationAfterRetry {
                 return current
             }
             try await Task.sleep(for: .milliseconds(250))
@@ -2421,7 +2445,8 @@ final class LuminoStudyUITests: XCTestCase {
                 app,
                 holdSplash: evidence.scenario == "splash",
                 scenario: ["splash", "login"].contains(evidence.scenario) ? "single" : evidence.scenario,
-                language: evidence.language
+                language: evidence.language,
+                dashboardFixture: evidence.scenario == "student"
             )
 
             if evidence.scenario == "splash" {
@@ -2749,7 +2774,7 @@ final class LuminoStudyUITests: XCTestCase {
     @MainActor
     func testMultipleRolesPresentAccessibleRoleChoices() throws {
         let app = XCUIApplication()
-        launch(app, scenario: "multi-role")
+        launch(app, scenario: "multi-role", dashboardFixture: true)
         signInToFixture(app)
 
         XCTAssertTrue(app.scrollViews["roleSelectionScreen"].waitForExistence(timeout: 5))
