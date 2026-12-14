@@ -3,24 +3,14 @@ import SwiftUI
 struct GuardianChildSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: GuardianContextSelectionViewModel
+    @ObservedObject var dashboardViewModel: GuardianDashboardViewModel
 
     private var selectionKey: String {
         "\(router.snapshot?.profile.id ?? "signed-out")|\(router.activeContext?.schoolID ?? "no-school")|\(router.activeContext?.role.rawValue ?? "no-role")|\(router.contextGeneration)"
     }
 
     var body: some View {
-        GuardianChildSelectionScreenContent(
-            institutionName: router.selectedInstitution?.school.name,
-            state: viewModel.visibleState(
-                for: router.snapshot?.profile.id,
-                schoolID: router.activeContext?.schoolID
-            ),
-            onSelect: viewModel.select,
-            onRetry: retry,
-            onChangeInstitution: router.showInstitutionSelection,
-            onChangeRole: router.showRoleSelection,
-            onLogout: router.logout
-        )
+        content
         .task(id: selectionKey) {
             guard let userID = router.snapshot?.profile.id,
                   let context = router.activeContext,
@@ -30,7 +20,56 @@ struct GuardianChildSelectionView: View {
             }
             viewModel.load(profileID: userID, schoolID: context.schoolID)
         }
-        .onDisappear { viewModel.clear() }
+        .onChange(of: router.contextGeneration) {
+            viewModel.clear()
+            dashboardViewModel.clear()
+        }
+        .onDisappear {
+            viewModel.clear()
+            dashboardViewModel.clear()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let state = viewModel.visibleState(for: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID)
+        if case let .content(context, selectedChildID) = state,
+           let selectedChildID,
+           context.children.contains(where: { $0.studentID == selectedChildID }),
+           let profileID = router.snapshot?.profile.id,
+           let activeContext = router.activeContext {
+            GuardianDashboardView(
+                institutionName: context.institution.name,
+                state: dashboardViewModel.visibleState(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID),
+                onChangeChild: {
+                    dashboardViewModel.clear()
+                    viewModel.clearSelectedChild()
+                },
+                onRetry: { dashboardViewModel.load(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID) },
+                onChangeInstitution: router.showInstitutionSelection,
+                onChangeRole: router.showRoleSelection,
+                onLogout: router.logout
+            )
+        } else {
+            GuardianChildSelectionScreenContent(
+                institutionName: router.selectedInstitution?.school.name,
+                state: state,
+                onSelect: select,
+                onRetry: retry,
+                onChangeInstitution: router.showInstitutionSelection,
+                onChangeRole: router.showRoleSelection,
+                onLogout: router.logout
+            )
+        }
+    }
+
+    private func select(_ child: GuardianChild) {
+        guard let userID = router.snapshot?.profile.id,
+              let context = router.activeContext,
+              context.role == .guardian else { return }
+        dashboardViewModel.clear()
+        viewModel.select(child)
+        dashboardViewModel.load(profileID: userID, schoolID: context.schoolID, studentID: child.studentID)
     }
 
     private func retry() {

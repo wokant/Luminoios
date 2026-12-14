@@ -54,4 +54,14 @@ enum MobileAppDependencies {
         let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
         return GuardianContextRemoteRepository(httpClient: httpClient, authenticationRepository: authenticationRepository)
     }
+
+    static func makeGuardianDashboardRepository(
+        authenticationRepository: any AuthenticationRepository,
+        configuration: APIConfiguration? = nil,
+        session: URLSession? = nil
+    ) throws -> any GuardianDashboardRepository {
+        let resolvedConfiguration = try configuration ?? APIConfiguration.load()
+        let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
+        return GuardianDashboardRemoteRepository(httpClient: httpClient, authenticationRepository: authenticationRepository)
+    }
 }

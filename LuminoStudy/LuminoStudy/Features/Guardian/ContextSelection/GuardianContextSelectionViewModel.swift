@@ -80,6 +80,11 @@ final class GuardianContextSelectionViewModel: ObservableObject {
         state = .content(context, selectedChildID: child.studentID)
     }
 
+    func clearSelectedChild() {
+        guard case let .content(context, _) = state else { return }
+        state = .content(context, selectedChildID: nil)
+    }
+
     func clear() {
         generation = UUID()
         activeProfileID = nil
