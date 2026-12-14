@@ -247,6 +247,36 @@ struct PortalContextTests {
         #expect(await repository.revalidationCount() == 1)
     }
 
+    @Test func quickInstitutionChangeDiscardsLateResponseFromPreviousContext() async throws {
+        let initial = SnapshotFactory.snapshot(memberships: [
+            SnapshotFactory.membership("school-1", name: "North", active: true),
+            SnapshotFactory.membership("school-2", name: "South", active: true)
+        ], roles: [
+            MobileRoleAssignment(role: .teacher, schoolId: "school-1"),
+            MobileRoleAssignment(role: .student, schoolId: "school-2")
+        ])
+        let repository = ContextRepository(snapshot: initial)
+        await repository.suspendRevalidations()
+        let router = makeRouter(repository: repository)
+        router.completeStartup(with: initial)
+
+        router.selectInstitution("school-1")
+        try await waitForRevalidationCount(1, repository: repository)
+        router.selectInstitution("school-2")
+        try await waitForRevalidationCount(2, repository: repository)
+
+        await repository.resumeRevalidation(at: 1)
+        try await waitForRoute(.portal, router: router)
+        #expect(router.activeContext?.schoolID == "school-2")
+        #expect(router.activeContext?.role == .student)
+
+        await repository.resumeRevalidation(at: 0)
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(router.route == .portal)
+        #expect(router.activeContext?.schoolID == "school-2")
+        #expect(router.activeContext?.role == .student)
+    }
+
     @Test func logoutDoesNotHideActiveSessionBeforeRepositoryResult() async throws {
         let snapshot = SnapshotFactory.snapshot()
         let repository = ContextRepository(snapshot: snapshot)
@@ -328,6 +358,14 @@ struct PortalContextTests {
         }
         Issue.record("Router did not reach expected route: \(route)")
     }
+
+    private func waitForRevalidationCount(_ count: Int, repository: ContextRepository) async throws {
+        for _ in 0..<100 {
+            if await repository.revalidationCount() == count { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Repository did not start expected revalidation: \(count)")
+    }
 }
 
 private actor ContextRepository: AuthenticationRepository {
@@ -335,6 +373,11 @@ private actor ContextRepository: AuthenticationRepository {
     private var failure: AuthenticationError?
     private var validationCount = 0
     private var revalidationDelay: UInt64 = 0
+    private var suspendsRevalidations = false
+    private var pendingRevalidations: [(
+        CheckedContinuation<AuthenticatedUserSnapshot, Error>,
+        AuthenticatedUserSnapshot
+    )] = []
 
     init(snapshot: AuthenticatedUserSnapshot) {
         self.snapshot = snapshot
@@ -344,6 +387,11 @@ private actor ContextRepository: AuthenticationRepository {
     func setSnapshot(_ snapshot: AuthenticatedUserSnapshot) { self.snapshot = snapshot }
     func setRevalidationError(_ error: AuthenticationError?) { failure = error }
     func setRevalidationDelay(_ nanoseconds: UInt64) { revalidationDelay = nanoseconds }
+    func suspendRevalidations() { suspendsRevalidations = true }
+    func resumeRevalidation(at index: Int) {
+        let (continuation, response) = pendingRevalidations.remove(at: index)
+        continuation.resume(returning: response)
+    }
     func revalidationCount() -> Int { validationCount }
 
     func login(_ credentials: LoginCredentials) async throws -> AuthenticatedUserSnapshot { snapshot }
@@ -351,11 +399,17 @@ private actor ContextRepository: AuthenticationRepository {
     func currentUser() async -> AuthenticatedUserSnapshot? { snapshot }
     func revalidateAuthorizedContext() async throws -> AuthenticatedUserSnapshot {
         validationCount += 1
+        let response = snapshot
+        if suspendsRevalidations {
+            return try await withCheckedThrowingContinuation { continuation in
+                pendingRevalidations.append((continuation, response))
+            }
+        }
         if revalidationDelay > 0 {
             try? await Task.sleep(for: .nanoseconds(Int64(revalidationDelay)))
         }
         if let failure { throw failure }
-        return snapshot
+        return response
     }
     func validAccessToken() async throws -> String { "synthetic-access-token" }
     func logout() async throws { }
