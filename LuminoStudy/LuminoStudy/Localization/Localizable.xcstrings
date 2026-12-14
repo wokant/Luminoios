@@ -2448,6 +2448,90 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Retry connection" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Reintentar conexión" } }
       }
+    },
+    "guardian_select_child_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select a child" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Selecciona un hijo" } }
+      }
+    },
+    "guardian_context_loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Verifying authorized links" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Verificando vínculos autorizados" } }
+      }
+    },
+    "guardian_child_selected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Child selected for this session." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Hijo seleccionado para esta sesión." } }
+      }
+    },
+    "guardian_no_children" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "There are no active linked children for this institution." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay hijos vinculados activos para esta institución." } }
+      }
+    },
+    "guardian_context_error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not verify the institution and linked children." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo verificar la institución y los hijos vinculados." } }
+      }
+    },
+    "guardian_change_institution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change institution" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar institución" } }
+      }
+    },
+    "guardian_change_role" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change profile" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar perfil" } }
+      }
+    },
+    "guardian_sign_out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign out" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrar sesión" } }
+      }
+    },
+    "guardian_retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Retry" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reintentar" } }
+      }
+    },
+    "guardian_retry_connection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Retry connection" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reintentar conexión" } }
+      }
+    },
+    "guardian_connection_required_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Internet connection required" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Necesitas conexión a internet" } }
+      }
+    },
+    "guardian_connection_required_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "To protect your information, we need to verify access again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Para proteger tu información, necesitamos verificar nuevamente tu acceso." } }
+      }
     }
   },
   "version" : "1.0"

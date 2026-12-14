@@ -5,6 +5,7 @@ struct ContentView: View {
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
+    @StateObject private var guardianContextSelectionViewModel: GuardianContextSelectionViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -116,6 +117,12 @@ struct ContentView: View {
         _studentAcademicViewModels = StateObject(
             wrappedValue: StudentAcademicViewModels(repository: dashboardRepository)
         )
+        let guardianRepository = (try? MobileAppDependencies.makeGuardianContextRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredGuardianContextRepository()
+        _guardianContextSelectionViewModel = StateObject(
+            wrappedValue: GuardianContextSelectionViewModel(repository: guardianRepository)
+        )
     }
 
     var body: some View {
@@ -154,12 +161,19 @@ struct ContentView: View {
             case .closingSession:
                 closingSessionView
             case .portal:
-                PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
+                if router.activeContext?.role == .guardian {
+                    GuardianChildSelectionView(router: router, viewModel: guardianContextSelectionViewModel)
+                } else {
+                    PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
+                }
             }
         }
         .environment(\.locale, selectedLanguage.locale)
         .tint(LuminoColors.academicInteraction)
         .animation(.easeInOut(duration: 0.2), value: router.route)
+        .onChange(of: router.contextGeneration) {
+            studentAcademicViewModels.clear()
+        }
     }
 
     private var verifyingContextView: some View {
@@ -236,6 +250,12 @@ struct ContentView: View {
         )
     }
     #endif
+}
+
+private struct UnconfiguredGuardianContextRepository: GuardianContextRepository {
+    func load(schoolID: String) async throws -> GuardianMobileContext {
+        throw AuthenticationError.networkUnavailable
+    }
 }
 
 private struct UnconfiguredStudentDashboardRepository: StudentDashboardRepository {
