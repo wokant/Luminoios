@@ -1,0 +1,177 @@
+import SwiftUI
+
+struct GuardianChildSelectionView: View {
+    @ObservedObject var router: AppRouter
+    @ObservedObject var viewModel: GuardianContextSelectionViewModel
+
+    private var selectionKey: String {
+        "\(router.snapshot?.profile.id ?? "signed-out")|\(router.activeContext?.schoolID ?? "no-school")|\(router.activeContext?.role.rawValue ?? "no-role")|\(router.contextGeneration)"
+    }
+
+    var body: some View {
+        GuardianChildSelectionScreenContent(
+            institutionName: router.selectedInstitution?.school.name,
+            state: viewModel.visibleState(
+                for: router.snapshot?.profile.id,
+                schoolID: router.activeContext?.schoolID
+            ),
+            onSelect: viewModel.select,
+            onRetry: retry,
+            onChangeInstitution: router.showInstitutionSelection,
+            onChangeRole: router.showRoleSelection,
+            onLogout: router.logout
+        )
+        .task(id: selectionKey) {
+            guard let userID = router.snapshot?.profile.id,
+                  let context = router.activeContext,
+                  context.role == .guardian else {
+                viewModel.clear()
+                return
+            }
+            viewModel.load(profileID: userID, schoolID: context.schoolID)
+        }
+        .onDisappear { viewModel.clear() }
+    }
+
+    private func retry() {
+        guard let userID = router.snapshot?.profile.id,
+              let context = router.activeContext,
+              context.role == .guardian else { return }
+        viewModel.load(profileID: userID, schoolID: context.schoolID)
+    }
+}
+
+struct GuardianChildSelectionScreenContent: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let institutionName: String?
+    let state: GuardianContextSelectionState
+    let onSelect: (GuardianChild) -> Void
+    let onRetry: () -> Void
+    let onChangeInstitution: () -> Void
+    let onChangeRole: () -> Void
+    let onLogout: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                BrandLogoView().frame(width: 88, height: 70).accessibilityHidden(true)
+                Text("guardian_select_child_title")
+                    .font(.system(.title2, design: .rounded, weight: .bold))
+                    .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                    .accessibilityAddTraits(.isHeader)
+                if let institutionName {
+                    Text(institutionName).font(.headline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                }
+                GuardianChildSelectionStateContent(
+                    state: state,
+                    onSelect: onSelect,
+                    onRetry: onRetry
+                )
+                ContextActionButton(
+                    title: "guardian_change_institution", systemImage: "building.2",
+                    identifier: "guardianChangeInstitutionButton",
+                    iconColor: LuminoColors.interactiveText(for: colorScheme),
+                    action: onChangeInstitution
+                )
+                ContextActionButton(
+                    title: "guardian_change_role", systemImage: "person.crop.circle",
+                    identifier: "guardianChangeRoleButton",
+                    iconColor: LuminoColors.interactiveText(for: colorScheme),
+                    action: onChangeRole
+                )
+                ContextActionButton(
+                    title: "guardian_sign_out", systemImage: "rectangle.portrait.and.arrow.right",
+                    identifier: "guardianLogoutButton",
+                    iconColor: LuminoColors.destructiveActionText(for: colorScheme),
+                    action: onLogout
+                )
+            }
+            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(24)
+        }
+        .background(LuminoColors.canvas(for: colorScheme).ignoresSafeArea())
+        .accessibilityIdentifier("guardianChildSelectionScreen")
+    }
+}
+
+private struct GuardianChildSelectionStateContent: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let state: GuardianContextSelectionState
+    let onSelect: (GuardianChild) -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch state {
+            case .loading:
+                ProgressView().tint(LuminoColors.loadingIndicator(for: colorScheme))
+                Text("guardian_context_loading")
+            case let .content(context, selectedChildID):
+                ForEach(context.children) { child in
+                    Button { onSelect(child) } label: {
+                        HStack {
+                            Text(child.displayName).font(.headline)
+                            Spacer()
+                            if selectedChildID == child.studentID { Image(systemName: "checkmark.circle.fill") }
+                        }
+                        .foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                        .padding(16)
+                        .background(LuminoColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("guardianChild-\(child.studentID)")
+                }
+                if selectedChildID != nil {
+                    Text("guardian_child_selected")
+                        .font(.footnote)
+                        .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                }
+            case .empty:
+                Label("guardian_no_children", systemImage: "person.crop.circle.badge.questionmark")
+                    .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+            case .connectionRequired:
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("guardian_connection_required_title").font(.headline)
+                    Text("guardian_connection_required_message")
+                    Button("guardian_retry_connection", action: onRetry).buttonStyle(.borderedProminent)
+                }
+            case .error:
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("guardian_context_error")
+                Button("guardian_retry", action: onRetry).buttonStyle(.borderedProminent)
+                }
+            }
+        }
+    }
+}
+
+#if DEBUG
+#Preview("Guardian · selección · ES · claro") {
+    GuardianChildSelectionPreviewHost(state: GuardianChildSelectionPreviewFixtures.content)
+        .environment(\.locale, Locale(identifier: "es"))
+        .preferredColorScheme(.light)
+}
+
+#Preview("Guardian · sin hijos · EN · oscuro") {
+    GuardianChildSelectionPreviewHost(state: .empty)
+        .environment(\.locale, Locale(identifier: "en"))
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Guardian · conexión requerida") {
+    GuardianChildSelectionPreviewHost(state: .connectionRequired)
+        .preferredColorScheme(.light)
+}
+
+#Preview("Guardian · carga") {
+    GuardianChildSelectionPreviewHost(state: .loading)
+        .preferredColorScheme(.light)
+}
+
+#Preview("Guardian · error · EN") {
+    GuardianChildSelectionPreviewHost(state: .error)
+        .environment(\.locale, Locale(identifier: "en"))
+        .preferredColorScheme(.dark)
+}
+#endif
