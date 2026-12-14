@@ -6,6 +6,7 @@ struct ContentView: View {
     @StateObject private var loginViewModel: LoginViewModel
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
     @StateObject private var guardianContextSelectionViewModel: GuardianContextSelectionViewModel
+    @StateObject private var guardianDashboardViewModel: GuardianDashboardViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -123,6 +124,12 @@ struct ContentView: View {
         _guardianContextSelectionViewModel = StateObject(
             wrappedValue: GuardianContextSelectionViewModel(repository: guardianRepository)
         )
+        let guardianDashboardRepository = (try? MobileAppDependencies.makeGuardianDashboardRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredGuardianDashboardRepository()
+        _guardianDashboardViewModel = StateObject(
+            wrappedValue: GuardianDashboardViewModel(repository: guardianDashboardRepository)
+        )
     }
 
     var body: some View {
@@ -162,7 +169,11 @@ struct ContentView: View {
                 closingSessionView
             case .portal:
                 if router.activeContext?.role == .guardian {
-                    GuardianChildSelectionView(router: router, viewModel: guardianContextSelectionViewModel)
+                    GuardianChildSelectionView(
+                        router: router,
+                        viewModel: guardianContextSelectionViewModel,
+                        dashboardViewModel: guardianDashboardViewModel
+                    )
                 } else {
                     PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
                 }
@@ -173,6 +184,8 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.2), value: router.route)
         .onChange(of: router.contextGeneration) {
             studentAcademicViewModels.clear()
+            guardianContextSelectionViewModel.clear()
+            guardianDashboardViewModel.clear()
         }
     }
 
@@ -255,6 +268,12 @@ struct ContentView: View {
 private struct UnconfiguredGuardianContextRepository: GuardianContextRepository {
     func load(schoolID: String) async throws -> GuardianMobileContext {
         throw AuthenticationError.networkUnavailable
+    }
+}
+
+private struct UnconfiguredGuardianDashboardRepository: GuardianDashboardRepository {
+    func load(schoolID: String, studentID: String) async throws -> GuardianMobileDashboard {
+        throw HTTPClientError.networkUnavailable
     }
 }
 

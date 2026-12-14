@@ -2532,6 +2532,69 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "To protect your information, we need to verify access again." } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Para proteger tu información, necesitamos verificar nuevamente tu acceso." } }
       }
+    },
+    "guardian_dashboard_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic overview" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Resumen académico" } }
+      }
+    },
+    "guardian_dashboard_loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading your child's overview" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cargando el resumen del estudiante" } }
+      }
+    },
+    "guardian_dashboard_selected_child" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Selected child" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estudiante seleccionado" } }
+      }
+    },
+    "guardian_dashboard_academic_context" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic year and class" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Año académico y curso" } }
+      }
+    },
+    "guardian_dashboard_progress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Progress by period" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Progreso por periodo" } }
+      }
+    },
+    "guardian_dashboard_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No active enrollment or averages are available for this student." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay matrícula activa ni promedios disponibles para este estudiante." } }
+      }
+    },
+    "guardian_dashboard_error_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dashboard unavailable" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Dashboard no disponible" } }
+      }
+    },
+    "guardian_dashboard_error_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "We couldn't verify access to this student's information." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No pudimos verificar el acceso a la información de este estudiante." } }
+      }
+    },
+    "guardian_change_child" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change child" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar estudiante" } }
+      }
     }
   },
   "version" : "1.0"
