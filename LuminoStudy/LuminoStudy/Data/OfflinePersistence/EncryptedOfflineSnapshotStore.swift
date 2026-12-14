@@ -432,6 +432,12 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
     func invalidateAll() async throws {
         operationGeneration &+= 1
         accessBlocked = true
+        defer {
+            // Invalidate tokens captured while key invalidation is suspended, and make
+            // sure a reentrant allow operation cannot leave the store open afterward.
+            operationGeneration &+= 1
+            accessBlocked = true
+        }
         try await keyVault.invalidateAll()
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -442,9 +448,16 @@ actor EncryptedOfflineSnapshotStore: OfflineSnapshotStore {
 
     /// Re-enables persistence only after the caller has revalidated the session and context
     /// with Backend. This does not replace a grant or bypass its authorization checks.
-    func allowAccessAfterBackendValidation() {
+    func authorizationGeneration() -> UInt64 {
+        operationGeneration
+    }
+
+    @discardableResult
+    func allowAccessAfterBackendValidation(expectedGeneration: UInt64) -> Bool {
+        guard operationGeneration == expectedGeneration else { return false }
         operationGeneration &+= 1
         accessBlocked = false
+        return true
     }
 
     func purgeExpired() async throws -> Int {

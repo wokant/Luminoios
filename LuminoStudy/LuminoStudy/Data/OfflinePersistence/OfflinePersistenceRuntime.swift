@@ -43,6 +43,30 @@ struct OfflineProcessLease: Equatable, Sendable {
 }
 
 @MainActor
+enum OfflineBackendAuthorizationSequence {
+    static func authorize(
+        expectedGeneration: UInt64,
+        currentGeneration: () -> UInt64,
+        waitForInvalidation: () async -> Bool,
+        storageGeneration: () async -> UInt64,
+        allowStoreAccess: (UInt64) async -> Bool,
+        activate: () -> Void
+    ) async -> Bool {
+        guard await waitForInvalidation() else { return false }
+        guard expectedGeneration == currentGeneration() else { return false }
+
+        let expectedStorageGeneration = await storageGeneration()
+        guard expectedGeneration == currentGeneration() else { return false }
+
+        guard await allowStoreAccess(expectedStorageGeneration) else { return false }
+        guard expectedGeneration == currentGeneration() else { return false }
+
+        activate()
+        return true
+    }
+}
+
+@MainActor
 enum OfflinePersistenceRuntime {
     private static let store: EncryptedOfflineSnapshotStore? = {
         #if DEBUG
@@ -437,19 +461,7 @@ enum OfflinePersistenceRuntime {
     /// fail-closed until a later explicit invalidation succeeds.
     @discardableResult
     static func authorizeAfterBackendValidation() async -> Bool {
-        guard let store else { return false }
-        if let invalidationTask, !(await invalidationTask.value) { return false }
-        await store.allowAccessAfterBackendValidation()
-        accessGeneration &+= 1
-        activateProcessLease()
-        accessEnabled = true
-        offlineSession = false
-        offlineContext = nil
-        activePortalContext = nil
-        authorizedScopes = []
-        offlineAuthorizationValidatedAt = nil
-        invalidationTask = nil
-        return true
+        await authorizeAfterBackendValidation(matching: nil)
     }
 
     /// Establishes the online context for this process. A persisted grant alone cannot
@@ -457,9 +469,35 @@ enum OfflinePersistenceRuntime {
     /// the process-local scope before local reads are permitted.
     @discardableResult
     static func authorizeAfterBackendValidation(matching hint: PortalContext) async -> Bool {
-        guard await authorizeAfterBackendValidation() else { return false }
-        activePortalContext = hint
-        return true
+        await authorizeAfterBackendValidation(matching: Optional(hint))
+    }
+
+    private static func authorizeAfterBackendValidation(matching hint: PortalContext?) async -> Bool {
+        guard let store else { return false }
+        let authorizationGeneration = accessGeneration
+        return await OfflineBackendAuthorizationSequence.authorize(
+            expectedGeneration: authorizationGeneration,
+            currentGeneration: { accessGeneration },
+            waitForInvalidation: {
+                guard let invalidationTask else { return true }
+                return await invalidationTask.value
+            },
+            storageGeneration: { await store.authorizationGeneration() },
+            allowStoreAccess: { generation in
+                await store.allowAccessAfterBackendValidation(expectedGeneration: generation)
+            },
+            activate: {
+                accessGeneration &+= 1
+                activateProcessLease()
+                accessEnabled = true
+                offlineSession = false
+                offlineContext = nil
+                activePortalContext = hint
+                authorizedScopes = []
+                offlineAuthorizationValidatedAt = nil
+                invalidationTask = nil
+            }
+        )
     }
 
     static func read(

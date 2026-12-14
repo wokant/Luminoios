@@ -656,7 +656,7 @@ struct OfflinePersistenceTests {
         let signer = OfflineTestGrantSigner()
         let container = try makeContainer()
         let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
-        await store.allowAccessAfterBackendValidation()
+        await authorizeStoreAccess(store)
 
         let subjectsGrant = try signer.receipt(scope: subjectsScope, clock: clock)
         try await store.save(
@@ -712,7 +712,7 @@ struct OfflinePersistenceTests {
         let dashboardScope = try await makeUnfilteredScope(vault: vault, module: .dashboard)
         let signer = OfflineTestGrantSigner()
         let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
-        await store.allowAccessAfterBackendValidation()
+        await authorizeStoreAccess(store)
         try await store.save(
             OfflineSnapshotDraft(scope: subjectsScope, allowlistedPayload: Data("subjects-v1".utf8)),
             grant: try signer.receipt(scope: subjectsScope, clock: clock, authVersion: 1)
@@ -738,7 +738,7 @@ struct OfflinePersistenceTests {
         let scope = try await makeUnfilteredScope(vault: vault, module: .subjects)
         let signer = OfflineTestGrantSigner()
         let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
-        await store.allowAccessAfterBackendValidation()
+        await authorizeStoreAccess(store)
         let grant = try signer.receipt(scope: scope, clock: clock)
         try await store.save(
             OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("first-online-fetch".utf8)),
@@ -767,7 +767,7 @@ struct OfflinePersistenceTests {
         let clock = MutableOfflineTestClock()
         let vault = InMemoryOfflineKeyVault()
         let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
-        await store.allowAccessAfterBackendValidation()
+        await authorizeStoreAccess(store)
         let scope = try await makeUnfilteredScope(vault: vault, module: .subjects)
         try await store.save(
             OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("previous-process".utf8)),
@@ -855,7 +855,7 @@ struct OfflinePersistenceTests {
         let schedule = try await makeUnfilteredScope(vault: vault, module: .schedule)
         let signer = OfflineTestGrantSigner()
         let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault, clock: clock)
-        await store.allowAccessAfterBackendValidation()
+        await authorizeStoreAccess(store)
         for scope in [subjects, schedule] {
             try await store.save(
                 OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data(scope.module.rawValue.utf8)),
@@ -879,7 +879,7 @@ struct OfflinePersistenceTests {
         let signer = OfflineTestGrantSigner()
         let container = try makeContainer()
         let store = EncryptedOfflineSnapshotStore(container: container, keyVault: vault, clock: clock)
-        await store.allowAccessAfterBackendValidation()
+        await authorizeStoreAccess(store)
         try await store.save(
             OfflineSnapshotDraft(scope: scope, allowlistedPayload: Data("subjects".utf8)),
             grant: signer.receipt(scope: scope, clock: clock)
@@ -1083,6 +1083,113 @@ struct OfflinePersistenceTests {
         await #expect(throws: OfflinePersistenceError.keyUnavailable) {
             try await store.invalidateAll()
         }
+        await #expect(throws: OfflinePersistenceError.offlineAccessBlocked) {
+            try await store.read(scope: scope)
+        }
+    }
+
+    @Test func authorizationSequenceAllowsStoreAndActivatesOnlyAfterCurrentValidation() async throws {
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault)
+        var runtimeGeneration: UInt64 = 12
+        var runtimeGateOpen = false
+
+        let authorized = await OfflineBackendAuthorizationSequence.authorize(
+            expectedGeneration: runtimeGeneration,
+            currentGeneration: { runtimeGeneration },
+            waitForInvalidation: { true },
+            storageGeneration: { await store.authorizationGeneration() },
+            allowStoreAccess: { generation in
+                await store.allowAccessAfterBackendValidation(expectedGeneration: generation)
+            },
+            activate: { runtimeGateOpen = true }
+        )
+
+        #expect(authorized)
+        #expect(runtimeGateOpen)
+        #expect(try await store.read(scope: scope) == nil)
+    }
+
+    @Test func authorizationResumedAfterInvalidationWaitDoesNotOpenRuntimeOrStoreGate() async throws {
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault)
+        let authorizationWait = AsyncTestSuspensionPoint()
+        await vault.suspendNextInvalidateAll()
+        var runtimeGeneration: UInt64 = 20
+        var runtimeGateOpen = false
+        var invalidationTask: Task<Void, Error>?
+
+        let authorizationTask = Task { @MainActor in
+            await OfflineBackendAuthorizationSequence.authorize(
+                expectedGeneration: runtimeGeneration,
+                currentGeneration: { runtimeGeneration },
+                waitForInvalidation: {
+                    await authorizationWait.suspend()
+                    do {
+                        try await invalidationTask?.value
+                        return true
+                    } catch {
+                        return false
+                    }
+                },
+                storageGeneration: { await store.authorizationGeneration() },
+                allowStoreAccess: { generation in
+                    await store.allowAccessAfterBackendValidation(expectedGeneration: generation)
+                },
+                activate: { runtimeGateOpen = true }
+            )
+        }
+
+        await authorizationWait.waitUntilSuspended()
+        runtimeGeneration &+= 1
+        invalidationTask = Task { try await store.invalidateAll() }
+        await vault.waitUntilInvalidateAllSuspended()
+        await vault.resumeSuspendedInvalidation()
+        try await invalidationTask?.value
+        await authorizationWait.resume()
+
+        #expect(await authorizationTask.value == false)
+        #expect(!runtimeGateOpen)
+        await #expect(throws: OfflinePersistenceError.offlineAccessBlocked) {
+            try await store.read(scope: scope)
+        }
+    }
+
+    @Test func authorizationResumedDuringStoreAllowRejectsInvalidatedStorageGeneration() async throws {
+        let vault = InMemoryOfflineKeyVault()
+        let scope = try await makeScope(vault: vault)
+        let store = EncryptedOfflineSnapshotStore(container: try makeContainer(), keyVault: vault)
+        let allowCall = AsyncTestSuspensionPoint()
+        await vault.suspendNextInvalidateAll()
+        var runtimeGeneration: UInt64 = 30
+        var runtimeGateOpen = false
+
+        let authorizationTask = Task { @MainActor in
+            await OfflineBackendAuthorizationSequence.authorize(
+                expectedGeneration: runtimeGeneration,
+                currentGeneration: { runtimeGeneration },
+                waitForInvalidation: { true },
+                storageGeneration: { await store.authorizationGeneration() },
+                allowStoreAccess: { generation in
+                    await allowCall.suspend()
+                    return await store.allowAccessAfterBackendValidation(expectedGeneration: generation)
+                },
+                activate: { runtimeGateOpen = true }
+            )
+        }
+
+        await allowCall.waitUntilSuspended()
+        runtimeGeneration &+= 1
+        let invalidationTask = Task { try await store.invalidateAll() }
+        await vault.waitUntilInvalidateAllSuspended()
+        await allowCall.resume()
+
+        #expect(await authorizationTask.value == false)
+        #expect(!runtimeGateOpen)
+        await vault.resumeSuspendedInvalidation()
+        try await invalidationTask.value
         await #expect(throws: OfflinePersistenceError.offlineAccessBlocked) {
             try await store.read(scope: scope)
         }
@@ -1307,6 +1414,11 @@ struct OfflinePersistenceTests {
         return try ModelContainer(for: schema, configurations: [configuration])
     }
 
+    private func authorizeStoreAccess(_ store: EncryptedOfflineSnapshotStore) async {
+        let generation = await store.authorizationGeneration()
+        #expect(await store.allowAccessAfterBackendValidation(expectedGeneration: generation))
+    }
+
     private func makeScope(vault: any OfflineKeyVault) async throws -> OfflineSnapshotScope {
         let jwk = try await vault.devicePublicJWK()
         return try OfflineSnapshotScope(
@@ -1368,6 +1480,10 @@ private actor InMemoryOfflineKeyVault: OfflineKeyVault {
     private let deviceKey: P256.Signing.PrivateKey
     private var partitionKeys: [Data: Data] = [:]
     private var failInvalidationAll = false
+    private var suspendNextInvalidationAll = false
+    private var invalidationAllSuspended = false
+    private var invalidationContinuation: CheckedContinuation<Void, Never>?
+    private var invalidationWaiters: [CheckedContinuation<Void, Never>] = []
 
     init() { deviceKey = P256.Signing.PrivateKey() }
 
@@ -1397,6 +1513,15 @@ private actor InMemoryOfflineKeyVault: OfflineKeyVault {
 
     func invalidate(partitionTag: Data) async throws { partitionKeys.removeValue(forKey: partitionTag) }
     func invalidateAll() async throws {
+        if suspendNextInvalidationAll {
+            suspendNextInvalidationAll = false
+            await withCheckedContinuation { continuation in
+                invalidationContinuation = continuation
+                invalidationAllSuspended = true
+                invalidationWaiters.forEach { $0.resume() }
+                invalidationWaiters.removeAll()
+            }
+        }
         if failInvalidationAll {
             failInvalidationAll = false
             throw OfflinePersistenceError.keyUnavailable
@@ -1405,6 +1530,15 @@ private actor InMemoryOfflineKeyVault: OfflineKeyVault {
     }
 
     func failNextInvalidateAll() { failInvalidationAll = true }
+    func suspendNextInvalidateAll() { suspendNextInvalidationAll = true }
+    func waitUntilInvalidateAllSuspended() async {
+        guard !invalidationAllSuspended else { return }
+        await withCheckedContinuation { invalidationWaiters.append($0) }
+    }
+    func resumeSuspendedInvalidation() {
+        invalidationContinuation?.resume()
+        invalidationContinuation = nil
+    }
 
     func devicePublicJWK() async throws -> OfflinePublicJWK {
         let representation = deviceKey.publicKey.x963Representation
@@ -1428,6 +1562,31 @@ private actor InMemoryOfflineKeyVault: OfflineKeyVault {
     private static func base64URL(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+}
+
+private actor AsyncTestSuspensionPoint {
+    private var hasSuspended = false
+    private var suspensionContinuation: CheckedContinuation<Void, Never>?
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func suspend() async {
+        await withCheckedContinuation { continuation in
+            suspensionContinuation = continuation
+            hasSuspended = true
+            waiters.forEach { $0.resume() }
+            waiters.removeAll()
+        }
+    }
+
+    func waitUntilSuspended() async {
+        guard !hasSuspended else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func resume() {
+        suspensionContinuation?.resume()
+        suspensionContinuation = nil
     }
 }
 
