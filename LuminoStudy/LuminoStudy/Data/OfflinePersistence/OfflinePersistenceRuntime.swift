@@ -66,6 +66,54 @@ enum OfflineBackendAuthorizationSequence {
     }
 }
 
+/// Coalesces concurrent invalidation requests while allowing a failed attempt to be retried.
+/// A successful attempt remains available to waiters until a later authorization/grant resets it.
+@MainActor
+final class OfflineInvalidationTask {
+    private(set) var task: Task<Bool, Never>?
+    private var attemptID: UUID?
+    private var retryableFailure = false
+
+    var hasTask: Bool {
+        if case nil = task { return false }
+        return true
+    }
+
+    @discardableResult
+    func startIfNeeded(operation: @escaping @MainActor () async -> Bool) -> Task<Bool, Never> {
+        if let task { return task }
+
+        let attemptID = UUID()
+        self.attemptID = attemptID
+        let task = Task { @MainActor [weak self] in
+            let succeeded = await operation()
+            if !succeeded, self?.attemptID == attemptID {
+                self?.retryableFailure = true
+            }
+            return succeeded
+        }
+        self.task = task
+        return task
+    }
+
+    func retainPermanentFailure() {
+        attemptID = UUID()
+        retryableFailure = false
+        task = Task { false }
+    }
+
+    func retryAfterExplicitInvalidationRequest() {
+        guard retryableFailure else { return }
+        clear()
+    }
+
+    func clear() {
+        attemptID = nil
+        retryableFailure = false
+        task = nil
+    }
+}
+
 @MainActor
 enum OfflinePersistenceRuntime {
     private static let store: EncryptedOfflineSnapshotStore? = {
@@ -93,7 +141,7 @@ enum OfflinePersistenceRuntime {
     private static var processLease: OfflineProcessLease?
     private static var leaseExpirationTask: Task<Void, Never>?
     private static var accessGeneration: UInt64 = 0
-    private static var invalidationTask: Task<Bool, Never>?
+    private static let invalidation = OfflineInvalidationTask()
     private static var offlineContext: OfflineAuthorizedContext?
     private static var activePortalContext: PortalContext?
     private static var authorizedScopes: [OfflineSnapshotScope] = []
@@ -433,12 +481,13 @@ enum OfflinePersistenceRuntime {
         lastSnapshotReadIsFresh = nil
         lastSnapshotReadWasOffline = false
         accessGeneration &+= 1
-        guard invalidationTask == nil else { return }
+        invalidation.retryAfterExplicitInvalidationRequest()
+        guard !invalidation.hasTask else { return }
         guard let store else {
-            invalidationTask = Task { false }
+            invalidation.retainPermanentFailure()
             return
         }
-        invalidationTask = Task {
+        invalidation.startIfNeeded {
             do {
                 try await store.invalidateAll()
                 return true
@@ -453,7 +502,7 @@ enum OfflinePersistenceRuntime {
     @discardableResult
     static func invalidateAll() async -> Bool {
         blockAndInvalidateAll()
-        return await invalidationTask?.value ?? false
+        return await invalidation.task?.value ?? false
     }
 
     /// May be called only after Backend session and context validation. It waits for any
@@ -479,8 +528,8 @@ enum OfflinePersistenceRuntime {
             expectedGeneration: authorizationGeneration,
             currentGeneration: { accessGeneration },
             waitForInvalidation: {
-                guard let invalidationTask else { return true }
-                return await invalidationTask.value
+                guard let task = invalidation.task else { return true }
+                return await task.value
             },
             storageGeneration: { await store.authorizationGeneration() },
             allowStoreAccess: { generation in
@@ -495,7 +544,7 @@ enum OfflinePersistenceRuntime {
                 activePortalContext = hint
                 authorizedScopes = []
                 offlineAuthorizationValidatedAt = nil
-                invalidationTask = nil
+                invalidation.clear()
             }
         )
     }
@@ -814,7 +863,7 @@ enum OfflinePersistenceRuntime {
         backendIssuedAt: Date
     ) async throws {
         guard let store else { throw OfflinePersistenceError.unavailableProtection }
-        if let invalidationTask, !(await invalidationTask.value) {
+        if let task = invalidation.task, !(await task.value) {
             throw OfflinePersistenceError.keyUnavailable
         }
         let generation = accessGeneration
@@ -825,13 +874,13 @@ enum OfflinePersistenceRuntime {
             backendIssuedAt: backendIssuedAt
         )
         guard generation == accessGeneration else {
-            if let invalidationTask, !(await invalidationTask.value) {
+            if let task = invalidation.task, !(await task.value) {
                 throw OfflinePersistenceError.keyUnavailable
             }
             throw OfflinePersistenceError.contextMismatch
         }
         accessGeneration &+= 1
-        invalidationTask = nil
+        invalidation.clear()
     }
 
     static func authorizationRejected(statusCode: Int, scope: OfflineSnapshotScope) async throws {
@@ -851,7 +900,7 @@ enum OfflinePersistenceRuntime {
 
     private static func requireCurrentAccess(_ generation: UInt64) async throws {
         guard offlineAccessEnabled, accessGeneration == generation else {
-            if let invalidationTask, !(await invalidationTask.value) {
+            if let task = invalidation.task, !(await task.value) {
                 throw OfflinePersistenceError.keyUnavailable
             }
             throw OfflinePersistenceError.contextMismatch
