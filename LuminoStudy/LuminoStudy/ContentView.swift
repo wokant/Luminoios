@@ -5,6 +5,7 @@ struct ContentView: View {
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
+    @StateObject private var teacherStudentsScheduleViewModel: TeacherStudentsScheduleViewModel
     @StateObject private var teacherContextSelectionViewModel: TeacherContextSelectionViewModel
     @StateObject private var guardianContextSelectionViewModel: GuardianContextSelectionViewModel
     @StateObject private var guardianDashboardViewModel: GuardianDashboardViewModel
@@ -129,6 +130,12 @@ struct ContentView: View {
         _studentAcademicViewModels = StateObject(
             wrappedValue: StudentAcademicViewModels(repository: dashboardRepository)
         )
+        let teacherAcademicRepository = (try? MobileAppDependencies.makeTeacherStudentsScheduleRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredTeacherStudentsScheduleRepository()
+        _teacherStudentsScheduleViewModel = StateObject(
+            wrappedValue: TeacherStudentsScheduleViewModel(repository: teacherAcademicRepository)
+        )
         let teacherRepository: any TeacherContextRepository
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-test-auth-fixture") {
@@ -235,7 +242,7 @@ struct ContentView: View {
                     }
                 } else if router.activeContext?.role == .teacher {
                     NavigationStack {
-                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel)
+                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel, academicViewModel: teacherStudentsScheduleViewModel)
                     }
                 } else {
                     PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
@@ -248,6 +255,7 @@ struct ContentView: View {
         .onChange(of: router.contextGeneration) {
             studentAcademicViewModels.clear()
             teacherContextSelectionViewModel.clear()
+            teacherStudentsScheduleViewModel.clear()
             guardianContextSelectionViewModel.clear()
             guardianDashboardViewModel.clear()
             guardianSubjectsViewModel.clear()
@@ -364,6 +372,15 @@ private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepositor
 
     func loadSubjectDetail(schoolID: String, studentID: String, assignmentID: String, academicYearID: String) async throws -> GuardianAcademicSubjectDetail {
         throw HTTPClientError.invalidResponse
+    }
+}
+
+private struct UnconfiguredTeacherStudentsScheduleRepository: TeacherStudentsScheduleRepository {
+    func students(schoolID: String, assignmentID: String) async throws -> [TeacherStudent] {
+        throw HTTPClientError.networkUnavailable
+    }
+    func schedule(schoolID: String, assignment: TeacherAssignment) async throws -> [TeacherScheduleEntry] {
+        throw HTTPClientError.networkUnavailable
     }
 }
 

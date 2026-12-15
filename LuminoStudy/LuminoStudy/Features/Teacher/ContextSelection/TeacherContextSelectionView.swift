@@ -3,6 +3,8 @@ import SwiftUI
 struct TeacherContextSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: TeacherContextSelectionViewModel
+    @ObservedObject var academicViewModel: TeacherStudentsScheduleViewModel
+    @State private var academicPage: TeacherAcademicPage?
     @State private var confirmsLogoutAll = false
     @StateObject private var dashboard = TeacherDashboardViewModel()
 
@@ -29,6 +31,26 @@ struct TeacherContextSelectionView: View {
                     contextGeneration: router.contextGeneration
                 ))
             }
+        }
+        .navigationDestination(item: $academicPage) { page in
+            if case let .content(assignments, selectedID) = viewModel.visibleState(
+                profileID: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID,
+                contextGeneration: router.contextGeneration
+            ), let assignment = assignments.first(where: { $0.id == selectedID }),
+               let profileID = router.snapshot?.profile.id, let context = router.activeContext,
+               context.role == .teacher, !router.isOfflinePortal, !router.requiresOnlineRevalidation {
+                TeacherAcademicView(
+                    viewModel: academicViewModel, assignment: assignment,
+                    scope: .init(profileID: profileID, schoolID: context.schoolID, assignmentID: assignment.id,
+                                 generation: router.contextGeneration, page: page)
+                )
+            } else {
+                Text("Se requiere conexión para acceder al portal docente.")
+            }
+        }
+        .onChange(of: router.contextGeneration) {
+            academicPage = nil
+            academicViewModel.clear()
         }
         .navigationTitle("Contexto docente")
         .accessibilityIdentifier("teacherContextSelection")
@@ -85,9 +107,16 @@ struct TeacherContextSelectionView: View {
                     TeacherDashboardView(
                         content: content,
                         onSelect: { id in
-                            if let authorized = dashboard.authorizedSelection(id, in: content) { viewModel.select(authorized) }
+                            if let authorized = dashboard.authorizedSelection(id, in: content) {
+                                academicViewModel.clear()
+                                viewModel.select(authorized)
+                            }
                         },
-                        onChangeAssignment: viewModel.clearSelection
+                        onChangeAssignment: {
+                            academicViewModel.clear()
+                            viewModel.clearSelection()
+                        },
+                        onOpen: { academicPage = $0 }
                     )
                 }
             } else {
