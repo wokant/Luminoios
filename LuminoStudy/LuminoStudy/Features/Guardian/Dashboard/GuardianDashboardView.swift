@@ -9,6 +9,8 @@ struct GuardianDashboardView: View {
     let onChangeInstitution: () -> Void
     let onChangeRole: () -> Void
     let onLogout: () -> Void
+    var onOpenSubjects: () -> Void = {}
+    var onOpenSchedule: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -95,6 +97,16 @@ struct GuardianDashboardView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(LuminoColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
+                ContextActionButton(
+                    title: "guardian_subjects_title", systemImage: "books.vertical",
+                    identifier: "guardianOpenSubjectsButton",
+                    iconColor: LuminoColors.interactiveText(for: colorScheme), action: onOpenSubjects
+                )
+                ContextActionButton(
+                    title: "guardian_schedule_title", systemImage: "calendar",
+                    identifier: "guardianOpenScheduleButton",
+                    iconColor: LuminoColors.interactiveText(for: colorScheme), action: onOpenSchedule
+                )
             }
             if !dashboard.summary.isEmpty {
                 Text("guardian_dashboard_progress")

@@ -21,6 +21,13 @@ final class GuardianDashboardViewModel: ObservableObject {
     private var activeSchoolID: String?
     private var activeStudentID: String?
 
+    var currentAcademicYearID: String? {
+        switch state {
+        case let .content(dashboard), let .empty(dashboard): dashboard.enrollment?.academicYear.id
+        default: nil
+        }
+    }
+
     init(repository: any GuardianDashboardRepository) {
         self.repository = repository
     }
