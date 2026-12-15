@@ -13,6 +13,7 @@ enum TeacherGradesState: Equatable {
     case content(TeacherGradebook)
     case saving(TeacherGradebook)
     case uncertain(TeacherGradebook?)
+    case connectionRequired
     case error
 }
 
@@ -23,6 +24,8 @@ final class TeacherGradesViewModel: ObservableObject {
     private var scope: TeacherGradesScope?
     private var revision = UUID()
     private var task: Task<Void, Never>?
+    private var pending: TeacherGradeWrite?
+    private var reconciling = false
 
     init(repository: any TeacherGradesRepository) { self.repository = repository }
 
@@ -31,6 +34,10 @@ final class TeacherGradesViewModel: ObservableObject {
     }
 
     func load(_ scope: TeacherGradesScope) {
+        if self.scope == scope, pending != nil {
+            if case .uncertain = state { reconcile() }
+            return
+        }
         clear()
         self.scope = scope
         let revision = revision
@@ -41,7 +48,12 @@ final class TeacherGradesViewModel: ObservableObject {
                 self.state = .content(book)
             } catch {
                 guard !Task.isCancelled, let self, self.revision == revision else { return }
-                self.state = .error
+                switch error {
+                case HTTPClientError.networkUnavailable, HTTPClientError.timedOut,
+                     AuthenticationError.networkUnavailable, AuthenticationError.timedOut:
+                    self.state = .connectionRequired
+                default: self.state = .error
+                }
             }
         }
     }
@@ -62,6 +74,7 @@ final class TeacherGradesViewModel: ObservableObject {
         guard existing == nil || !(reason?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) else { return }
         let write = TeacherGradeWrite(assessmentId: assessmentID, enrollmentId: enrollmentID, score: score,
                                       comment: comment, reason: reason, expectedUpdatedAt: existing?.updatedAt)
+        pending = write
         state = .saving(book)
         let revision = revision
         task = Task { [weak self, repository] in
@@ -71,6 +84,7 @@ final class TeacherGradesViewModel: ObservableObject {
                       Decimal(string: receipt.score) == value else { throw HTTPClientError.invalidResponse }
                 let refreshed = try await repository.load(schoolID: scope.schoolID, assignmentID: scope.assignmentID)
                 guard !Task.isCancelled, let self, self.revision == revision else { return }
+                self.pending = nil
                 self.state = .content(refreshed)
             } catch {
                 guard !Task.isCancelled, let self, self.revision == revision else { return }
@@ -78,7 +92,9 @@ final class TeacherGradesViewModel: ObservableObject {
                 let refreshed = try? await repository.load(schoolID: scope.schoolID, assignmentID: scope.assignmentID)
                 guard !Task.isCancelled, self.revision == revision else { return }
                 if let grade = refreshed?.students.first(where: { $0.id == enrollmentID })?.grades.first(where: { $0.assessmentId == assessmentID }),
-                   Decimal(string: grade.score) == value, grade.comment == comment {
+                   Decimal(string: grade.score) == value, grade.comment == comment,
+                   grade.updatedAt != write.expectedUpdatedAt {
+                    self.pending = nil
                     self.state = .content(refreshed!)
                 } else {
                     self.state = .uncertain(refreshed)
@@ -87,11 +103,49 @@ final class TeacherGradesViewModel: ObservableObject {
         }
     }
 
+    // Recovery only reads. An unresolved write stays locked until its result is observed.
+    func reconcile() {
+        guard !reconciling, case .uncertain = state, let scope, let write = pending else { return }
+        reconciling = true
+        let revision = revision
+        if case let .uncertain(book?) = state { state = .saving(book) }
+        task = Task { [weak self, repository] in
+            let book = try? await repository.load(schoolID: scope.schoolID, assignmentID: scope.assignmentID)
+            guard !Task.isCancelled, let self, self.revision == revision else { return }
+            self.reconciling = false
+            if let book, let grade = book.students.first(where: { $0.id == write.enrollmentId })?
+                .grades.first(where: { $0.assessmentId == write.assessmentId }),
+               Decimal(string: grade.score) == Decimal(string: write.score), grade.comment == write.comment,
+               grade.updatedAt != write.expectedUpdatedAt {
+                self.pending = nil
+                self.state = .content(book)
+            } else {
+                self.state = .uncertain(book)
+            }
+        }
+    }
+
+    func discardPendingAfterReview() {
+        guard case let .uncertain(book?) = state, pending != nil else { return }
+        pending = nil
+        reconciling = false
+        state = .content(book)
+    }
+
+    var reviewedValue: String? {
+        guard case let .uncertain(book?) = state, let write = pending else { return nil }
+        guard let grade = book.students.first(where: { $0.id == write.enrollmentId })?
+            .grades.first(where: { $0.assessmentId == write.assessmentId }) else { return "—" }
+        return [grade.score, grade.comment].compactMap { $0 }.joined(separator: " · ")
+    }
+
     func clear() {
         revision = UUID()
         task?.cancel()
         task = nil
         scope = nil
+        pending = nil
+        reconciling = false
         state = .loading
     }
 }

@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Aceptar estado consultado y descartar intento" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Accept reviewed state and discard attempt" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aceptar estado consultado y descartar intento" } }
+      }
+    },
     "Asistencia docente" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher attendance" } },
