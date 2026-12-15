@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Asignación activa" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Active assignment" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Asignación activa" } }
+      }
+    },
+    "Cursos y asignaturas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Courses and subjects" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cursos y asignaturas" } }
+      }
+    },
+    "Inicio docente" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher home" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Inicio docente" } }
+      }
+    },
     "Contexto docente" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher context" } },

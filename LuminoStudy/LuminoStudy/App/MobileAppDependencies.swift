@@ -51,7 +51,17 @@ enum MobileAppDependencies {
         session: URLSession? = nil
     ) throws -> any TeacherContextRepository {
         let resolvedConfiguration = try configuration ?? APIConfiguration.load()
-        let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
+        // Teacher responses must never be written to the shared HTTP cache.
+        let teacherSession: URLSession
+        if let session {
+            teacherSession = session
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.urlCache = nil
+            configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+            teacherSession = URLSession(configuration: configuration)
+        }
+        let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: teacherSession)
         return TeacherContextRemoteRepository(httpClient: httpClient, authenticationRepository: authenticationRepository)
     }
 
