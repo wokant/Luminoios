@@ -5,6 +5,7 @@ struct ContentView: View {
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
+    @StateObject private var teacherContextSelectionViewModel: TeacherContextSelectionViewModel
     @StateObject private var guardianContextSelectionViewModel: GuardianContextSelectionViewModel
     @StateObject private var guardianDashboardViewModel: GuardianDashboardViewModel
     @StateObject private var guardianSubjectsViewModel: GuardianSubjectsViewModel
@@ -128,6 +129,23 @@ struct ContentView: View {
         _studentAcademicViewModels = StateObject(
             wrappedValue: StudentAcademicViewModels(repository: dashboardRepository)
         )
+        let teacherRepository: any TeacherContextRepository
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-auth-fixture") {
+            teacherRepository = UITestTeacherContextRepository()
+        } else {
+            teacherRepository = (try? MobileAppDependencies.makeTeacherContextRepository(
+                authenticationRepository: repository
+            )) ?? UnconfiguredTeacherContextRepository()
+        }
+        #else
+        teacherRepository = (try? MobileAppDependencies.makeTeacherContextRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredTeacherContextRepository()
+        #endif
+        _teacherContextSelectionViewModel = StateObject(
+            wrappedValue: TeacherContextSelectionViewModel(repository: teacherRepository)
+        )
         let guardianRepository = (try? MobileAppDependencies.makeGuardianContextRepository(
             authenticationRepository: repository
         )) ?? UnconfiguredGuardianContextRepository()
@@ -215,6 +233,10 @@ struct ContentView: View {
                             notificationsViewModel: guardianNotificationsViewModel
                         )
                     }
+                } else if router.activeContext?.role == .teacher {
+                    NavigationStack {
+                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel)
+                    }
                 } else {
                     PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
                 }
@@ -225,6 +247,7 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.2), value: router.route)
         .onChange(of: router.contextGeneration) {
             studentAcademicViewModels.clear()
+            teacherContextSelectionViewModel.clear()
             guardianContextSelectionViewModel.clear()
             guardianDashboardViewModel.clear()
             guardianSubjectsViewModel.clear()
@@ -344,6 +367,12 @@ private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepositor
     }
 }
 
+private struct UnconfiguredTeacherContextRepository: TeacherContextRepository {
+    func load(schoolID: String) async throws -> [TeacherAssignment] {
+        throw HTTPClientError.networkUnavailable
+    }
+}
+
 private struct UnconfiguredGuardianContextRepository: GuardianContextRepository {
     func load(schoolID: String) async throws -> GuardianMobileContext {
         throw AuthenticationError.networkUnavailable
@@ -390,6 +419,17 @@ actor UnconfiguredAuthenticationRepository: AuthenticationRepository {
 }
 
 #if DEBUG
+private struct UITestTeacherContextRepository: TeacherContextRepository {
+    func load(schoolID: String) async throws -> [TeacherAssignment] {
+        [TeacherAssignment(
+            id: "synthetic-assignment",
+            academicYear: .init(id: "synthetic-year", name: "Año sintético"),
+            classroom: .init(id: "synthetic-classroom", name: "Curso sintético"),
+            subject: .init(id: "synthetic-subject", name: "Matemáticas sintéticas")
+        )]
+    }
+}
+
 private actor UITestAuthenticationRepository: AuthenticationRepository {
     private var user: AuthenticatedUserSnapshot?
     private var activeScenario = "single"

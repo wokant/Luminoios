@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Contexto docente" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher context" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Contexto docente" } }
+      }
+    },
+    "Sin asignaciones docentes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No teaching assignments" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin asignaciones docentes" } }
+      }
+    },
+    "Se requiere conexión para acceder al portal docente." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "An internet connection is required to access the teacher portal." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se requiere conexión para acceder al portal docente." } }
+      }
+    },
+    "No se pudo cargar el contexto docente." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not load the teacher context." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cargar el contexto docente." } }
+      }
+    },
+    "Cambiar asignación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change assignment" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar asignación" } }
+      }
+    },
+    "Selecciona una asignación docente" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select a teaching assignment" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Selecciona una asignación docente" } }
+      }
+    },
       "guardian_preferences_global_note" : {
         "extractionState": "manual",
         "localizations": {

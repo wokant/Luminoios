@@ -2832,8 +2832,14 @@ final class LuminoStudyUITests: XCTestCase {
         let expectedTabs: [(String, [String])] = [
             ("student", ["Inicio", "Horario", "Asignaturas", "Tareas", "Más"]),
             ("guardian", ["Inicio", "Horarios", "Calificaciones", "Asistencia", "Más"]),
-            ("single", ["Inicio", "Asignaturas", "Calificaciones", "Asistencia", "Más"])
         ]
+
+        let teacherApp = XCUIApplication()
+        launch(teacherApp, scenario: "single")
+        signInToFixture(teacherApp)
+        XCTAssertTrue(teacherApp.buttons["portalContextMenu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(teacherApp.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Matemáticas sintéticas")).firstMatch.waitForExistence(timeout: 5))
+        teacherApp.terminate()
 
         for (scenario, tabTitles) in expectedTabs {
             let app = XCUIApplication()
@@ -2877,7 +2883,7 @@ final class LuminoStudyUITests: XCTestCase {
             ("multi-role", "roleSelectionScreen", "role-selector"),
             ("student", "portalShell-STUDENT", "student-portal"),
             ("guardian", "portalShell-GUARDIAN", "guardian-portal"),
-            ("single", "portalShell-TEACHER", "teacher-portal")
+            ("single", "teacherContextSelection", "teacher-context")
         ]
 
         for evidence in evidenceScenarios {
