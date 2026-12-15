@@ -4,7 +4,14 @@ struct GuardianNotificationsScreen: View {
     @ObservedObject var model: GuardianNotificationsViewModel
     let userID: String
     let schoolID: String
-    @State private var showPreferences = false
+    @State private var showPreferences: Bool
+
+    init(model: GuardianNotificationsViewModel, userID: String, schoolID: String, initiallyShowsPreferences: Bool = false) {
+        self.model = model
+        self.userID = userID
+        self.schoolID = schoolID
+        _showPreferences = State(initialValue: initiallyShowsPreferences)
+    }
 
     var body: some View {
         ScrollView {

@@ -8,13 +8,19 @@ import XCTest
 @MainActor
 final class GuardianNotificationsRenderTests: XCTestCase {
     func testRenderInboxInSpanishLightAndEnglishDark() async throws {
-        for (language, scheme) in [("es", ColorScheme.light), ("en", ColorScheme.dark)] {
-            let model = GuardianNotificationsViewModel(repository: RenderNotificationsRepository())
-            model.load(userID: "synthetic-guardian", schoolID: "synthetic-school")
-            for await state in model.$state.values {
-                if case .content = state { break }
+        for (language, scheme, scenario) in [("es", ColorScheme.light, "inbox"), ("en", ColorScheme.dark, "inbox"), ("es", ColorScheme.light, "preferences"), ("en", ColorScheme.dark, "offline")] {
+            let model = GuardianNotificationsViewModel(repository: RenderNotificationsRepository(offline: scenario == "offline"))
+            if scenario == "preferences" {
+                model.loadPreferences(userID: "synthetic-guardian", schoolID: "synthetic-school")
+                for await value in model.$preferences.values { if value != nil { break } }
+            } else {
+                model.load(userID: "synthetic-guardian", schoolID: "synthetic-school")
+                for await state in model.$state.values {
+                    if case .content = state { break }
+                    if case .connectionRequired = state { break }
+                }
             }
-            let view = NavigationStack { GuardianNotificationsScreen(model: model, userID: "synthetic-guardian", schoolID: "synthetic-school") }
+            let view = NavigationStack { GuardianNotificationsScreen(model: model, userID: "synthetic-guardian", schoolID: "synthetic-school", initiallyShowsPreferences: scenario == "preferences") }
             .environment(\.locale, Locale(identifier: language))
             .environment(\.colorScheme, scheme)
             let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -31,7 +37,7 @@ final class GuardianNotificationsRenderTests: XCTestCase {
             window.isHidden = true
             previous?.makeKeyAndVisible()
             let attachment = XCTAttachment(image: image)
-            attachment.name = "guardian-inbox-\(language)-\(scheme == .dark ? "dark" : "light")"
+            attachment.name = "guardian-\(scenario)-\(language)-\(scheme == .dark ? "dark" : "light")"
             attachment.lifetime = .keepAlways
             add(attachment)
         }
@@ -39,8 +45,10 @@ final class GuardianNotificationsRenderTests: XCTestCase {
 }
 
 private struct RenderNotificationsRepository: GuardianNotificationsRepository {
+    var offline = false
     func notifications(schoolID: String, cursor: String?) async throws -> GuardianNotificationPage {
-        GuardianNotificationPage(items: [GuardianNotification(id: "example", category: "ACADEMIC", title: "Aviso de ejemplo", body: "Contenido sintético", createdAt: "2026-12-15", readAt: nil)], nextCursor: nil, hasNext: false)
+        if offline { throw HTTPClientError.networkUnavailable }
+        return GuardianNotificationPage(items: [GuardianNotification(id: "example", category: "ACADEMIC", title: "Aviso de ejemplo", body: "Contenido sintético", createdAt: "2026-12-15", readAt: nil)], nextCursor: nil, hasNext: false)
     }
     func unreadCount(schoolID: String) async throws -> Int { 1 }
     func markRead(schoolID: String, id: String) async throws -> GuardianNotification { throw HTTPClientError.invalidResponse }
