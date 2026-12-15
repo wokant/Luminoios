@@ -4,6 +4,10 @@ struct GuardianChildSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: GuardianContextSelectionViewModel
     @ObservedObject var dashboardViewModel: GuardianDashboardViewModel
+    @ObservedObject var subjectsViewModel: GuardianSubjectsViewModel
+    @ObservedObject var subjectDetailViewModel: GuardianSubjectDetailViewModel
+    @ObservedObject var scheduleViewModel: GuardianScheduleViewModel
+    @State private var destination: GuardianAcademicDestination?
 
     private var selectionKey: String {
         "\(router.snapshot?.profile.id ?? "signed-out")|\(router.activeContext?.schoolID ?? "no-school")|\(router.activeContext?.role.rawValue ?? "no-role")|\(router.contextGeneration)"
@@ -11,23 +15,53 @@ struct GuardianChildSelectionView: View {
 
     var body: some View {
         content
-        .task(id: selectionKey) {
-            guard let userID = router.snapshot?.profile.id,
-                  let context = router.activeContext,
-                  context.role == .guardian else {
-                viewModel.clear()
-                return
+            .navigationDestination(item: $destination) { route in
+                switch route {
+                case let .subjects(studentID, yearID):
+                    GuardianSubjectsScreen(
+                        viewModel: subjectsViewModel,
+                        userID: router.snapshot?.profile.id ?? "",
+                        schoolID: router.activeContext?.schoolID ?? "",
+                        studentID: studentID,
+                        academicYearID: yearID,
+                        onOpenSubject: { subject in destination = .subjectDetail(studentID, subject.assignmentID, yearID) }
+                    )
+                case let .subjectDetail(studentID, assignmentID, yearID):
+                    GuardianSubjectDetailScreen(
+                        viewModel: subjectDetailViewModel,
+                        userID: router.snapshot?.profile.id ?? "",
+                        schoolID: router.activeContext?.schoolID ?? "",
+                        studentID: studentID,
+                        assignmentID: assignmentID,
+                        academicYearID: yearID
+                    )
+                case let .schedule(studentID, yearID):
+                    GuardianScheduleScreen(
+                        viewModel: scheduleViewModel,
+                        userID: router.snapshot?.profile.id ?? "",
+                        schoolID: router.activeContext?.schoolID ?? "",
+                        studentID: studentID,
+                        academicYearID: yearID
+                    )
+                }
             }
-            viewModel.load(profileID: userID, schoolID: context.schoolID)
-        }
-        .onChange(of: router.contextGeneration) {
-            viewModel.clear()
-            dashboardViewModel.clear()
-        }
-        .onDisappear {
-            viewModel.clear()
-            dashboardViewModel.clear()
-        }
+            .task(id: selectionKey) {
+                guard let userID = router.snapshot?.profile.id,
+                      let context = router.activeContext,
+                      context.role == .guardian else {
+                    viewModel.clear()
+                    return
+                }
+                viewModel.load(profileID: userID, schoolID: context.schoolID)
+            }
+            .onChange(of: router.contextGeneration) {
+                destination = nil
+                viewModel.clear()
+                dashboardViewModel.clear()
+                subjectsViewModel.clear()
+                subjectDetailViewModel.clear()
+                scheduleViewModel.clear()
+            }
     }
 
     @ViewBuilder
@@ -43,12 +77,23 @@ struct GuardianChildSelectionView: View {
                 state: dashboardViewModel.visibleState(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID),
                 onChangeChild: {
                     dashboardViewModel.clear()
+                    subjectsViewModel.clear()
+                    subjectDetailViewModel.clear()
+                    scheduleViewModel.clear()
                     viewModel.clearSelectedChild()
                 },
                 onRetry: { dashboardViewModel.load(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID) },
                 onChangeInstitution: router.showInstitutionSelection,
                 onChangeRole: router.showRoleSelection,
-                onLogout: router.logout
+                onLogout: router.logout,
+                onOpenSubjects: {
+                    guard let yearID = dashboardViewModel.currentAcademicYearID else { return }
+                    destination = .subjects(selectedChildID, yearID)
+                },
+                onOpenSchedule: {
+                    guard let yearID = dashboardViewModel.currentAcademicYearID else { return }
+                    destination = .schedule(selectedChildID, yearID)
+                }
             )
         } else {
             GuardianChildSelectionScreenContent(
@@ -68,6 +113,9 @@ struct GuardianChildSelectionView: View {
               let context = router.activeContext,
               context.role == .guardian else { return }
         dashboardViewModel.clear()
+        subjectsViewModel.clear()
+        subjectDetailViewModel.clear()
+        scheduleViewModel.clear()
         viewModel.select(child)
         dashboardViewModel.load(profileID: userID, schoolID: context.schoolID, studentID: child.studentID)
     }
@@ -78,6 +126,12 @@ struct GuardianChildSelectionView: View {
               context.role == .guardian else { return }
         viewModel.load(profileID: userID, schoolID: context.schoolID)
     }
+}
+
+private enum GuardianAcademicDestination: Hashable {
+    case subjects(String, String)
+    case subjectDetail(String, String, String)
+    case schedule(String, String)
 }
 
 struct GuardianChildSelectionScreenContent: View {

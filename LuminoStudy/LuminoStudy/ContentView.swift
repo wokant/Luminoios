@@ -7,6 +7,9 @@ struct ContentView: View {
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
     @StateObject private var guardianContextSelectionViewModel: GuardianContextSelectionViewModel
     @StateObject private var guardianDashboardViewModel: GuardianDashboardViewModel
+    @StateObject private var guardianSubjectsViewModel: GuardianSubjectsViewModel
+    @StateObject private var guardianSubjectDetailViewModel: GuardianSubjectDetailViewModel
+    @StateObject private var guardianScheduleViewModel: GuardianScheduleViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -130,6 +133,18 @@ struct ContentView: View {
         _guardianDashboardViewModel = StateObject(
             wrappedValue: GuardianDashboardViewModel(repository: guardianDashboardRepository)
         )
+        let guardianAcademicRepository = (try? MobileAppDependencies.makeGuardianAcademicRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredGuardianAcademicRepository()
+        _guardianSubjectsViewModel = StateObject(
+            wrappedValue: GuardianSubjectsViewModel(repository: guardianAcademicRepository)
+        )
+        _guardianSubjectDetailViewModel = StateObject(
+            wrappedValue: GuardianSubjectDetailViewModel(repository: guardianAcademicRepository)
+        )
+        _guardianScheduleViewModel = StateObject(
+            wrappedValue: GuardianScheduleViewModel(repository: guardianAcademicRepository)
+        )
     }
 
     var body: some View {
@@ -169,11 +184,16 @@ struct ContentView: View {
                 closingSessionView
             case .portal:
                 if router.activeContext?.role == .guardian {
-                    GuardianChildSelectionView(
-                        router: router,
-                        viewModel: guardianContextSelectionViewModel,
-                        dashboardViewModel: guardianDashboardViewModel
-                    )
+                    NavigationStack {
+                        GuardianChildSelectionView(
+                            router: router,
+                            viewModel: guardianContextSelectionViewModel,
+                            dashboardViewModel: guardianDashboardViewModel,
+                            subjectsViewModel: guardianSubjectsViewModel,
+                            subjectDetailViewModel: guardianSubjectDetailViewModel,
+                            scheduleViewModel: guardianScheduleViewModel
+                        )
+                    }
                 } else {
                     PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
                 }
@@ -186,6 +206,9 @@ struct ContentView: View {
             studentAcademicViewModels.clear()
             guardianContextSelectionViewModel.clear()
             guardianDashboardViewModel.clear()
+            guardianSubjectsViewModel.clear()
+            guardianSubjectDetailViewModel.clear()
+            guardianScheduleViewModel.clear()
         }
     }
 
@@ -263,6 +286,20 @@ struct ContentView: View {
         )
     }
     #endif
+}
+
+private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepository, GuardianSubjectDetailRepository, GuardianScheduleRepository {
+    func loadSubjects(schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianAcademicSubjectsResponse {
+        throw HTTPClientError.invalidResponse
+    }
+
+    func loadSchedule(schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianAcademicScheduleResponse {
+        throw HTTPClientError.invalidResponse
+    }
+
+    func loadSubjectDetail(schoolID: String, studentID: String, assignmentID: String, academicYearID: String) async throws -> GuardianAcademicSubjectDetail {
+        throw HTTPClientError.invalidResponse
+    }
 }
 
 private struct UnconfiguredGuardianContextRepository: GuardianContextRepository {

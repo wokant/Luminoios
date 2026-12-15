@@ -2595,6 +2595,62 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Change child" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar estudiante" } }
       }
+    },
+    "guardian_subjects_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Subjects" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Materias" } }
+      }
+    },
+    "guardian_subjects_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No subjects are available for this academic year." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay materias disponibles para este año académico." } }
+      }
+    },
+    "guardian_subjects_error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Subjects could not be loaded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron cargar las materias" } }
+      }
+    },
+    "guardian_subjects_error_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Try again later." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Inténtalo de nuevo más tarde." } }
+      }
+    },
+    "guardian_schedule_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Horarios" } }
+      }
+    },
+    "guardian_schedule_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No schedule is available for this academic year." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay horarios disponibles para este año académico." } }
+      }
+    },
+    "guardian_schedule_error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule could not be loaded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cargar el horario" } }
+      }
+    },
+    "guardian_schedule_error_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Try again later." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Inténtalo de nuevo más tarde." } }
+      }
     }
   },
   "version" : "1.0"
