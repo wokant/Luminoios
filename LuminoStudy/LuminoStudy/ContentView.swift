@@ -5,6 +5,7 @@ struct ContentView: View {
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
+    @StateObject private var teacherAttendanceViewModel: TeacherAttendanceViewModel
     @StateObject private var teacherGradesViewModel: TeacherGradesViewModel
     @StateObject private var teacherStudentsScheduleViewModel: TeacherStudentsScheduleViewModel
     @StateObject private var teacherContextSelectionViewModel: TeacherContextSelectionViewModel
@@ -131,6 +132,10 @@ struct ContentView: View {
         _studentAcademicViewModels = StateObject(
             wrappedValue: StudentAcademicViewModels(repository: dashboardRepository)
         )
+        let teacherAttendanceRepository = (try? MobileAppDependencies.makeTeacherAttendanceRepository(
+            authenticationRepository: repository
+        )) ?? UnconfiguredTeacherAttendanceRepository()
+        _teacherAttendanceViewModel = StateObject(wrappedValue: TeacherAttendanceViewModel(repository: teacherAttendanceRepository))
         let teacherGradesRepository = (try? MobileAppDependencies.makeTeacherGradesRepository(
             authenticationRepository: repository
         )) ?? UnconfiguredTeacherGradesRepository()
@@ -247,7 +252,7 @@ struct ContentView: View {
                     }
                 } else if router.activeContext?.role == .teacher {
                     NavigationStack {
-                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel, gradesViewModel: teacherGradesViewModel, academicViewModel: teacherStudentsScheduleViewModel)
+                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel, attendanceViewModel: teacherAttendanceViewModel, gradesViewModel: teacherGradesViewModel, academicViewModel: teacherStudentsScheduleViewModel)
                     }
                 } else {
                     PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
@@ -262,6 +267,7 @@ struct ContentView: View {
             teacherContextSelectionViewModel.clear()
             teacherStudentsScheduleViewModel.clear()
             teacherGradesViewModel.clear()
+            teacherAttendanceViewModel.clear()
             guardianContextSelectionViewModel.clear()
             guardianDashboardViewModel.clear()
             guardianSubjectsViewModel.clear()
@@ -379,6 +385,11 @@ private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepositor
     func loadSubjectDetail(schoolID: String, studentID: String, assignmentID: String, academicYearID: String) async throws -> GuardianAcademicSubjectDetail {
         throw HTTPClientError.invalidResponse
     }
+}
+
+private struct UnconfiguredTeacherAttendanceRepository: TeacherAttendanceRepository {
+    func load(schoolID: String, assignmentID: String, date: String) async throws -> TeacherAttendanceBook { throw HTTPClientError.networkUnavailable }
+    func save(schoolID: String, write: TeacherAttendanceWrite) async throws -> [TeacherAttendanceReceipt] { throw HTTPClientError.networkUnavailable }
 }
 
 private struct UnconfiguredTeacherGradesRepository: TeacherGradesRepository {

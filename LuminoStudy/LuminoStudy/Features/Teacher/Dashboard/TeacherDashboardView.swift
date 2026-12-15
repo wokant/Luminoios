@@ -6,6 +6,7 @@ struct TeacherDashboardView: View {
     let onChangeAssignment: () -> Void
     var onOpen: (TeacherAcademicPage) -> Void = { _ in }
     var onGrades: () -> Void = {}
+    var onAttendance: () -> Void = {}
 
     var body: some View {
         List {
@@ -19,6 +20,7 @@ struct TeacherDashboardView: View {
                 Button("Estudiantes autorizados") { onOpen(.students) }
                 Button("Horario de clases") { onOpen(.schedule) }
                 Button("Calificaciones docentes", action: onGrades)
+                Button("Asistencia docente", action: onAttendance)
             }
             Section("Cursos y asignaturas") {
                 ForEach(content.assignments) { assignment in
