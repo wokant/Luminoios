@@ -3,9 +3,11 @@ import SwiftUI
 struct TeacherContextSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: TeacherContextSelectionViewModel
+    @ObservedObject var attendanceViewModel: TeacherAttendanceViewModel
     @ObservedObject var gradesViewModel: TeacherGradesViewModel
     @ObservedObject var academicViewModel: TeacherStudentsScheduleViewModel
     @State private var showsGrades = false
+    @State private var showsAttendance = false
     @State private var academicPage: TeacherAcademicPage?
     @State private var confirmsLogoutAll = false
     @StateObject private var dashboard = TeacherDashboardViewModel()
@@ -32,6 +34,20 @@ struct TeacherContextSelectionView: View {
                     schoolID: router.activeContext?.schoolID,
                     contextGeneration: router.contextGeneration
                 ))
+            }
+        }
+        .navigationDestination(isPresented: $showsAttendance) {
+            if case let .content(assignments, selectedID) = viewModel.visibleState(
+                profileID: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID,
+                contextGeneration: router.contextGeneration
+            ), let assignment = assignments.first(where: { $0.id == selectedID }),
+               let profileID = router.snapshot?.profile.id, let context = router.activeContext,
+               context.role == .teacher, !router.isOfflinePortal, !router.requiresOnlineRevalidation {
+                TeacherAttendanceView(viewModel: attendanceViewModel, scope: .init(
+                    profileID: profileID, schoolID: context.schoolID, assignmentID: assignment.id,
+                    generation: router.contextGeneration))
+            } else {
+                Text("Se requiere conexión para acceder al portal docente.")
             }
         }
         .navigationDestination(isPresented: $showsGrades) {
@@ -67,6 +83,8 @@ struct TeacherContextSelectionView: View {
         .onChange(of: router.contextGeneration) {
             academicPage = nil
             showsGrades = false
+            showsAttendance = false
+            attendanceViewModel.clear()
             academicViewModel.clear()
             gradesViewModel.clear()
         }
@@ -128,16 +146,19 @@ struct TeacherContextSelectionView: View {
                             if let authorized = dashboard.authorizedSelection(id, in: content) {
                                 academicViewModel.clear()
                                 gradesViewModel.clear()
+                                attendanceViewModel.clear()
                                 viewModel.select(authorized)
                             }
                         },
                         onChangeAssignment: {
                             academicViewModel.clear()
                             gradesViewModel.clear()
+                            attendanceViewModel.clear()
                             viewModel.clearSelection()
                         },
                         onOpen: { academicPage = $0 },
-                        onGrades: { showsGrades = true }
+                        onGrades: { showsGrades = true },
+                        onAttendance: { showsAttendance = true }
                     )
                 }
             } else {

@@ -1,6 +1,60 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Asistencia docente" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher attendance" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Asistencia docente" } }
+      }
+    },
+    "Fecha" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Date" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fecha" } }
+      }
+    },
+    "Estado de asistencia" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Attendance status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estado de asistencia" } }
+      }
+    },
+    "Seleccionar estado" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Seleccionar estado" } }
+      }
+    },
+    "Presente" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Present" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Presente" } }
+      }
+    },
+    "Ausente" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Absent" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ausente" } }
+      }
+    },
+    "Tarde" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Late" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tarde" } }
+      }
+    },
+    "Justificado" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excused" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Justificado" } }
+      }
+    },
+    "No se pudo confirmar la asistencia. Consulta el estado antes de volver a registrar." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Attendance could not be confirmed. Check the current status before recording again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo confirmar la asistencia. Consulta el estado antes de volver a registrar." } }
+      }
+    },
     "Calificaciones docentes" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher grades" } },
