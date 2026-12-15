@@ -5,12 +5,20 @@ struct TeacherGradesView: View {
     let scope: TeacherGradesScope
 
     var body: some View {
+        VStack {
         TeacherGradesContent(state: viewModel.visibleState(for: scope), onSave: viewModel.save,
-                             onReload: { viewModel.load(scope) })
+                             onReload: {
+                                 if case .uncertain = viewModel.state { viewModel.reconcile() }
+                                 else { viewModel.load(scope) }
+                             })
+        if case .uncertain(.some) = viewModel.visibleState(for: scope) {
+            if let value = viewModel.reviewedValue { Text(value) }
+            Button("Aceptar estado consultado y descartar intento", action: viewModel.discardPendingAfterReview)
+        }
+        }
             .navigationTitle("Calificaciones docentes")
             .task(id: scope) { viewModel.load(scope) }
-            .onDisappear { viewModel.clear() }
-    }
+        }
 }
 
 struct TeacherGradesContent: View {
@@ -21,6 +29,9 @@ struct TeacherGradesContent: View {
     var body: some View {
         switch state {
         case .loading: ProgressView("Cargando información académica")
+        case .connectionRequired:
+            Text("Se requiere conexión para acceder al portal docente.")
+            Button("Reintentar", action: onReload)
         case .error:
             Text("No se pudo cargar el contexto docente.")
             Button("Reintentar", action: onReload)

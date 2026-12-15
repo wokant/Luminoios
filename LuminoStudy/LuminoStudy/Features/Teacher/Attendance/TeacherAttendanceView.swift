@@ -3,7 +3,16 @@ import SwiftUI
 struct TeacherAttendanceView: View {
     @ObservedObject var viewModel: TeacherAttendanceViewModel
     let scope: TeacherAttendanceScope
-    @State private var date = Date()
+    @State private var date: Date
+
+    init(viewModel: TeacherAttendanceViewModel, scope: TeacherAttendanceScope) {
+        self.viewModel = viewModel
+        self.scope = scope
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        _date = State(initialValue: viewModel.pendingDate(for: scope).flatMap(formatter.date(from:)) ?? Date())
+    }
 
     private var dateString: String {
         let formatter = DateFormatter()
@@ -14,13 +23,21 @@ struct TeacherAttendanceView: View {
 
     var body: some View {
         VStack {
-            DatePicker("Fecha", selection: $date, displayedComponents: .date).padding(.horizontal)
+            DatePicker("Fecha", selection: $date, displayedComponents: .date)
+                .padding(.horizontal)
+                .disabled(viewModel.state == .uncertain || viewModel.state == .saving)
             TeacherAttendanceContent(state: viewModel.visibleState(for: scope, date: dateString),
-                                     onSave: viewModel.save, onReload: { viewModel.load(scope, date: dateString) })
+                                     onSave: viewModel.save, onReload: {
+                                         if viewModel.state == .uncertain { viewModel.reconcile() }
+                                         else { viewModel.load(scope, date: dateString) }
+                                     })
+            if viewModel.visibleState(for: scope, date: dateString) == .uncertain && viewModel.reviewedBook != nil {
+                if let value = viewModel.reviewedValue { Text(value) }
+                Button("Aceptar estado consultado y descartar intento", action: viewModel.discardPendingAfterReview)
+            }
         }
         .navigationTitle("Asistencia docente")
         .task(id: dateString) { viewModel.load(scope, date: dateString) }
-        .onDisappear { viewModel.clear() }
     }
 }
 
@@ -32,6 +49,9 @@ struct TeacherAttendanceContent: View {
     var body: some View {
         switch state {
         case .loading, .saving: ProgressView("Cargando información académica")
+        case .connectionRequired:
+            Text("Se requiere conexión para acceder al portal docente.")
+            Button("Reintentar", action: onReload)
         case .error:
             Text("No se pudo cargar el contexto docente.")
             Button("Reintentar", action: onReload)
