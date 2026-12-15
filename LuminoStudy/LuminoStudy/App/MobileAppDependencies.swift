@@ -45,6 +45,15 @@ enum MobileAppDependencies {
         )
     }
 
+    static func makeTeacherGradesRepository(authenticationRepository: any AuthenticationRepository) throws -> any TeacherGradesRepository {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: configuration, delegate: TeacherWriteRedirectGuard.shared, delegateQueue: nil)
+        let client = URLSessionHTTPClient(configuration: try APIConfiguration.load(), session: session)
+        return TeacherGradesRemoteRepository(httpClient: client, authenticationRepository: authenticationRepository)
+    }
+
     static func makeTeacherStudentsScheduleRepository(
         authenticationRepository: any AuthenticationRepository,
         configuration: APIConfiguration? = nil,

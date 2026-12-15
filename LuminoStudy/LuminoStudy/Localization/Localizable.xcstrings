@@ -1,6 +1,60 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Calificaciones docentes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher grades" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Calificaciones docentes" } }
+      }
+    },
+    "No se pudo confirmar el resultado. Consulta de nuevo antes de registrar otra calificación." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The result could not be confirmed. Check the current grade before recording another." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo confirmar el resultado. Consulta de nuevo antes de registrar otra calificación." } }
+      }
+    },
+    "Consultar estado" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Consultar estado" } }
+      }
+    },
+    "Confirmando calificación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Confirming grade" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Confirmando calificación" } }
+      }
+    },
+    "Sin calificaciones disponibles" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No grades available" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin calificaciones disponibles" } }
+      }
+    },
+    "Calificación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Grade" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Calificación" } }
+      }
+    },
+    "Comentario" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Comment" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Comentario" } }
+      }
+    },
+    "Motivo de modificación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reason for change" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Motivo de modificación" } }
+      }
+    },
+    "Guardar" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardar" } }
+      }
+    },
     "Consulta académica" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic lookup" } },
