@@ -10,6 +10,9 @@ struct GuardianChildSelectionView: View {
     @ObservedObject var gradesViewModel: GuardianProgressViewModel
     @ObservedObject var attendanceViewModel: GuardianProgressViewModel
     @ObservedObject var progressViewModel: GuardianProgressViewModel
+    @ObservedObject var tasksViewModel: GuardianTasksViewModel
+    @ObservedObject var newsViewModel: GuardianNewsViewModel
+    @ObservedObject var eventsViewModel: GuardianEventsViewModel
     @State private var destination: GuardianAcademicDestination?
 
     private var selectionKey: String {
@@ -38,6 +41,9 @@ struct GuardianChildSelectionView: View {
                         assignmentID: assignmentID,
                         academicYearID: yearID
                     )
+                case let .content(feature, studentID, yearID):
+                    GuardianContentScreen(viewModel: contentModel(feature), userID: router.snapshot?.profile.id ?? "",
+                        schoolID: router.activeContext?.schoolID ?? "", studentID: studentID, yearID: yearID)
                 case let .progress(feature, studentID, yearID):
                     GuardianProgressScreen(
                         viewModel: progressModel(feature), userID: router.snapshot?.profile.id ?? "",
@@ -72,6 +78,9 @@ struct GuardianChildSelectionView: View {
         gradesViewModel.clear()
         attendanceViewModel.clear()
         progressViewModel.clear()
+                tasksViewModel.clear()
+                newsViewModel.clear()
+                eventsViewModel.clear()
             }
     }
 
@@ -94,6 +103,9 @@ struct GuardianChildSelectionView: View {
                     gradesViewModel.clear()
                     attendanceViewModel.clear()
                     progressViewModel.clear()
+                tasksViewModel.clear()
+                newsViewModel.clear()
+                eventsViewModel.clear()
                     viewModel.clearSelectedChild()
                 },
                 onRetry: { dashboardViewModel.load(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID) },
@@ -111,6 +123,10 @@ struct GuardianChildSelectionView: View {
                 onOpenProgress: { feature in
                     guard let yearID = dashboardViewModel.currentAcademicYearID else { return }
                     destination = .progress(feature, selectedChildID, yearID)
+                },
+                onOpenContent: { feature in
+                    guard let yearID = dashboardViewModel.currentAcademicYearID else { return }
+                    destination = .content(feature, selectedChildID, yearID)
                 }
             )
         } else {
@@ -134,6 +150,14 @@ struct GuardianChildSelectionView: View {
         }
     }
 
+    private func contentModel(_ feature: GuardianContentFeature) -> GuardianContentViewModel {
+        switch feature {
+        case .tasks: tasksViewModel
+        case .news: newsViewModel
+        case .events: eventsViewModel
+        }
+    }
+
     private func select(_ child: GuardianChild) {
         guard let userID = router.snapshot?.profile.id,
               let context = router.activeContext,
@@ -145,6 +169,9 @@ struct GuardianChildSelectionView: View {
         gradesViewModel.clear()
         attendanceViewModel.clear()
         progressViewModel.clear()
+                tasksViewModel.clear()
+                newsViewModel.clear()
+                eventsViewModel.clear()
         viewModel.select(child)
         dashboardViewModel.load(profileID: userID, schoolID: context.schoolID, studentID: child.studentID)
     }
@@ -162,6 +189,7 @@ private enum GuardianAcademicDestination: Hashable {
     case subjectDetail(String, String, String)
     case schedule(String, String)
     case progress(GuardianProgressFeature, String, String)
+    case content(GuardianContentFeature, String, String)
 }
 
 struct GuardianChildSelectionScreenContent: View {

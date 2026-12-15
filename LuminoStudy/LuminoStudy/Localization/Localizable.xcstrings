@@ -1,6 +1,142 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+      "guardian_content_tasks" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tasks"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tareas"
+            }
+          }
+        }
+      },
+      "guardian_content_news" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "News and announcements"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Noticias y comunicados"
+            }
+          }
+        }
+      },
+      "guardian_content_events" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "School events"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Eventos escolares"
+            }
+          }
+        }
+      },
+      "guardian_content_empty" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No information is available."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No hay información disponible."
+            }
+          }
+        }
+      },
+      "guardian_task_pending" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pending"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pendiente"
+            }
+          }
+        }
+      },
+      "guardian_task_overdue" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Overdue"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vencida"
+            }
+          }
+        }
+      },
+      "guardian_task_submitted" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Submitted"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entregada"
+            }
+          }
+        }
+      },
+      "guardian_task_graded" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Graded"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Calificada"
+            }
+          }
+        }
+      },
       "guardian_grades_title" : {
         "extractionState": "manual",
         "localizations": {
