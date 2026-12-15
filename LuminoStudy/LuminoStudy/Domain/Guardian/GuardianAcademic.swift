@@ -161,6 +161,22 @@ nonisolated struct GuardianAcademicRemoteRepository: GuardianSubjectsRepository,
             as: GuardianAcademicScheduleResponse.self
         )
     }
+    func sendContent(feature: GuardianContentFeature, schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianContentPayload {
+        guard !schoolID.isEmpty, !studentID.isEmpty, !academicYearID.isEmpty else { throw HTTPClientError.invalidResponse }
+        let request = APIRequest(
+            path: "guardian-portal/mobile/children/\(studentID)/\(feature.rawValue)",
+            method: .get,
+            bearerToken: try await authenticationRepository.validAccessToken(),
+            headers: ["X-School-Id": schoolID],
+            queryItems: [URLQueryItem(name: "academicYearId", value: academicYearID)]
+        )
+        switch feature {
+        case .tasks: return .tasks(try await httpClient.send(request, as: GuardianContentResponse<GuardianTaskItem>.self))
+        case .news: return .news(try await httpClient.send(request, as: GuardianContentResponse<GuardianNewsItem>.self))
+        case .events: return .events(try await httpClient.send(request, as: GuardianContentResponse<GuardianEventItem>.self))
+        }
+    }
+
     func sendProgress(feature: GuardianProgressFeature, schoolID: String, studentID: String, academicYearID: String, periodID: String?) async throws -> GuardianProgressPayload {
         guard !schoolID.isEmpty, !studentID.isEmpty, !academicYearID.isEmpty else { throw HTTPClientError.invalidResponse }
         var query = [URLQueryItem(name: "academicYearId", value: academicYearID)]

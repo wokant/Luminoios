@@ -12,6 +12,7 @@ struct GuardianDashboardView: View {
     var onOpenSubjects: () -> Void = {}
     var onOpenSchedule: () -> Void = {}
     var onOpenProgress: (GuardianProgressFeature) -> Void = { _ in }
+    var onOpenContent: (GuardianContentFeature) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
@@ -109,6 +110,11 @@ struct GuardianDashboardView: View {
                         identifier: "guardianOpen-\(feature.rawValue)",
                         iconColor: LuminoColors.interactiveText(for: colorScheme), action: { onOpenProgress(feature) }
                     )
+                }
+                ForEach(GuardianContentFeature.allCases, id: \.self) { feature in
+                    ContextActionButton(title: LocalizedStringKey(feature.title), systemImage: feature.icon,
+                        identifier: "guardianOpen-\(feature.rawValue)", iconColor: LuminoColors.interactiveText(for: colorScheme),
+                        action: { onOpenContent(feature) })
                 }
                 ContextActionButton(
                     title: "guardian_schedule_title", systemImage: "calendar",

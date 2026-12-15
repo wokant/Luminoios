@@ -13,6 +13,9 @@ struct ContentView: View {
     @StateObject private var guardianGradesViewModel: GuardianProgressViewModel
     @StateObject private var guardianAttendanceViewModel: GuardianProgressViewModel
     @StateObject private var guardianProgressViewModel: GuardianProgressViewModel
+    @StateObject private var guardianTasksViewModel: GuardianTasksViewModel
+    @StateObject private var guardianNewsViewModel: GuardianNewsViewModel
+    @StateObject private var guardianEventsViewModel: GuardianEventsViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -148,6 +151,9 @@ struct ContentView: View {
         _guardianGradesViewModel = StateObject(wrappedValue: GuardianGradesViewModel(repository: guardianAcademicRepository))
         _guardianAttendanceViewModel = StateObject(wrappedValue: GuardianAttendanceViewModel(repository: guardianAcademicRepository))
         _guardianProgressViewModel = StateObject(wrappedValue: GuardianOverviewViewModel(repository: guardianAcademicRepository))
+        _guardianTasksViewModel = StateObject(wrappedValue: GuardianTasksViewModel(repository: guardianAcademicRepository))
+        _guardianNewsViewModel = StateObject(wrappedValue: GuardianNewsViewModel(repository: guardianAcademicRepository))
+        _guardianEventsViewModel = StateObject(wrappedValue: GuardianEventsViewModel(repository: guardianAcademicRepository))
         _guardianScheduleViewModel = StateObject(
             wrappedValue: GuardianScheduleViewModel(repository: guardianAcademicRepository)
         )
@@ -200,7 +206,10 @@ struct ContentView: View {
                             scheduleViewModel: guardianScheduleViewModel,
                             gradesViewModel: guardianGradesViewModel,
                             attendanceViewModel: guardianAttendanceViewModel,
-                            progressViewModel: guardianProgressViewModel
+                            progressViewModel: guardianProgressViewModel,
+                            tasksViewModel: guardianTasksViewModel,
+                            newsViewModel: guardianNewsViewModel,
+                            eventsViewModel: guardianEventsViewModel
                         )
                     }
                 } else {
@@ -221,6 +230,9 @@ struct ContentView: View {
             guardianGradesViewModel.clear()
             guardianAttendanceViewModel.clear()
             guardianProgressViewModel.clear()
+            guardianTasksViewModel.clear()
+            guardianNewsViewModel.clear()
+            guardianEventsViewModel.clear()
         }
     }
 
@@ -300,7 +312,11 @@ struct ContentView: View {
     #endif
 }
 
-private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepository, GuardianSubjectDetailRepository, GuardianScheduleRepository, GuardianProgressRepository {
+private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepository, GuardianSubjectDetailRepository, GuardianScheduleRepository, GuardianProgressRepository, GuardianContentRepository {
+    func loadContent(feature: GuardianContentFeature, schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianContentPayload {
+        throw HTTPClientError.invalidResponse
+    }
+
     func loadProgress(feature: GuardianProgressFeature, schoolID: String, studentID: String, academicYearID: String, periodID: String?) async throws -> GuardianProgressPayload {
         throw HTTPClientError.invalidResponse
     }
