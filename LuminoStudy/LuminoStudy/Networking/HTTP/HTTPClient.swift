@@ -102,6 +102,7 @@ nonisolated private final class UITestTLSBridgeTrustDelegate: NSObject, URLSessi
 nonisolated enum HTTPMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
+    case patch = "PATCH"
 }
 
 nonisolated struct APIRequest: Sendable {

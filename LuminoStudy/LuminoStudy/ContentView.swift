@@ -16,6 +16,7 @@ struct ContentView: View {
     @StateObject private var guardianTasksViewModel: GuardianTasksViewModel
     @StateObject private var guardianNewsViewModel: GuardianNewsViewModel
     @StateObject private var guardianEventsViewModel: GuardianEventsViewModel
+    @StateObject private var guardianNotificationsViewModel: GuardianNotificationsViewModel
 
     private var selectedLanguage: AppLanguage {
         AppLanguage.detect(preferredLanguages: Locale.preferredLanguages)
@@ -154,6 +155,7 @@ struct ContentView: View {
         _guardianTasksViewModel = StateObject(wrappedValue: GuardianTasksViewModel(repository: guardianAcademicRepository))
         _guardianNewsViewModel = StateObject(wrappedValue: GuardianNewsViewModel(repository: guardianAcademicRepository))
         _guardianEventsViewModel = StateObject(wrappedValue: GuardianEventsViewModel(repository: guardianAcademicRepository))
+        _guardianNotificationsViewModel = StateObject(wrappedValue: GuardianNotificationsViewModel(repository: guardianAcademicRepository))
         _guardianScheduleViewModel = StateObject(
             wrappedValue: GuardianScheduleViewModel(repository: guardianAcademicRepository)
         )
@@ -209,7 +211,8 @@ struct ContentView: View {
                             progressViewModel: guardianProgressViewModel,
                             tasksViewModel: guardianTasksViewModel,
                             newsViewModel: guardianNewsViewModel,
-                            eventsViewModel: guardianEventsViewModel
+                            eventsViewModel: guardianEventsViewModel,
+                            notificationsViewModel: guardianNotificationsViewModel
                         )
                     }
                 } else {
@@ -233,6 +236,7 @@ struct ContentView: View {
             guardianTasksViewModel.clear()
             guardianNewsViewModel.clear()
             guardianEventsViewModel.clear()
+            guardianNotificationsViewModel.clear()
         }
     }
 
@@ -312,7 +316,13 @@ struct ContentView: View {
     #endif
 }
 
-private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepository, GuardianSubjectDetailRepository, GuardianScheduleRepository, GuardianProgressRepository, GuardianContentRepository {
+private struct UnconfiguredGuardianAcademicRepository: GuardianSubjectsRepository, GuardianSubjectDetailRepository, GuardianScheduleRepository, GuardianProgressRepository, GuardianContentRepository, GuardianNotificationsRepository {
+    func notifications(schoolID: String, cursor: String?) async throws -> GuardianNotificationPage { throw HTTPClientError.invalidResponse }
+    func unreadCount(schoolID: String) async throws -> Int { throw HTTPClientError.invalidResponse }
+    func markRead(schoolID: String, id: String) async throws -> GuardianNotification { throw HTTPClientError.invalidResponse }
+    func preferences(schoolID: String) async throws -> GuardianPreferences { throw HTTPClientError.invalidResponse }
+    func updatePreferences(schoolID: String, preferences: GuardianPreferences) async throws -> GuardianPreferences { throw HTTPClientError.invalidResponse }
+
     func loadContent(feature: GuardianContentFeature, schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianContentPayload {
         throw HTTPClientError.invalidResponse
     }

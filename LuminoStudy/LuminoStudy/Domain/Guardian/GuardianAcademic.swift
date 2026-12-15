@@ -161,6 +161,14 @@ nonisolated struct GuardianAcademicRemoteRepository: GuardianSubjectsRepository,
             as: GuardianAcademicScheduleResponse.self
         )
     }
+    func sendNotificationRequest<T: Decodable & Sendable>(path: String, schoolID: String, method: HTTPMethod = .get,
+        body: Data? = nil, query: [URLQueryItem] = [], as type: T.Type) async throws -> T {
+        guard !schoolID.isEmpty else { throw HTTPClientError.invalidResponse }
+        return try await httpClient.send(APIRequest(path: path, method: method, body: body,
+            bearerToken: try await authenticationRepository.validAccessToken(), headers: ["X-School-Id": schoolID],
+            queryItems: query), as: type)
+    }
+
     func sendContent(feature: GuardianContentFeature, schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianContentPayload {
         guard !schoolID.isEmpty, !studentID.isEmpty, !academicYearID.isEmpty else { throw HTTPClientError.invalidResponse }
         let request = APIRequest(
