@@ -1,6 +1,176 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+      "guardian_preferences_global_note" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "These preferences apply to your account across institutions."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Estas preferencias se aplican a tu cuenta en todas las instituciones."
+            }
+          }
+        }
+      },
+      "guardian_notifications_title" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Notifications"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Notificaciones"
+            }
+          }
+        }
+      },
+      "guardian_preferences_title" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Preferences"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Preferencias"
+            }
+          }
+        }
+      },
+      "guardian_mark_read" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Mark as read"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Marcar como leída"
+            }
+          }
+        }
+      },
+      "guardian_next_page" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Load more"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Ver más"
+            }
+          }
+        }
+      },
+      "guardian_pref_messages" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Messages"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Mensajes"
+            }
+          }
+        }
+      },
+      "guardian_pref_events" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Events"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Eventos"
+            }
+          }
+        }
+      },
+      "guardian_pref_tasks" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tasks"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tareas"
+            }
+          }
+        }
+      },
+      "guardian_pref_academic" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Academic"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Académicas"
+            }
+          }
+        }
+      },
+      "guardian_unread_count %lld" : {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Unread: %lld"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sin leer: %lld"
+            }
+          }
+        }
+      },
       "guardian_content_tasks" : {
         "extractionState": "manual",
         "localizations": {

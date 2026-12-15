@@ -13,6 +13,7 @@ struct GuardianDashboardView: View {
     var onOpenSchedule: () -> Void = {}
     var onOpenProgress: (GuardianProgressFeature) -> Void = { _ in }
     var onOpenContent: (GuardianContentFeature) -> Void = { _ in }
+    var onOpenNotifications: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -111,6 +112,9 @@ struct GuardianDashboardView: View {
                         iconColor: LuminoColors.interactiveText(for: colorScheme), action: { onOpenProgress(feature) }
                     )
                 }
+                ContextActionButton(title: "guardian_notifications_title", systemImage: "bell",
+                    identifier: "guardianOpenNotifications", iconColor: LuminoColors.interactiveText(for: colorScheme),
+                    action: onOpenNotifications)
                 ForEach(GuardianContentFeature.allCases, id: \.self) { feature in
                     ContextActionButton(title: LocalizedStringKey(feature.title), systemImage: feature.icon,
                         identifier: "guardianOpen-\(feature.rawValue)", iconColor: LuminoColors.interactiveText(for: colorScheme),
