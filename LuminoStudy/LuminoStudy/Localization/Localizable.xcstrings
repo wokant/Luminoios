@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Consulta académica" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic lookup" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Consulta académica" } }
+      }
+    },
+    "Estudiantes autorizados" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Authorized students" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estudiantes autorizados" } }
+      }
+    },
+    "Horario de clases" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Class schedule" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Horario de clases" } }
+      }
+    },
+    "Sin estudiantes autorizados" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No authorized students" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin estudiantes autorizados" } }
+      }
+    },
+    "Sin clases programadas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No scheduled classes" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin clases programadas" } }
+      }
+    },
     "Asignación activa" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Active assignment" } },
