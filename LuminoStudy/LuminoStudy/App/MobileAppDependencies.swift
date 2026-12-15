@@ -69,7 +69,7 @@ enum MobileAppDependencies {
         authenticationRepository: any AuthenticationRepository,
         configuration: APIConfiguration? = nil,
         session: URLSession? = nil
-    ) throws -> any GuardianSubjectsRepository & GuardianSubjectDetailRepository & GuardianScheduleRepository {
+    ) throws -> any GuardianSubjectsRepository & GuardianSubjectDetailRepository & GuardianScheduleRepository & GuardianProgressRepository {
         let resolvedConfiguration = try configuration ?? APIConfiguration.load()
         let httpClient = URLSessionHTTPClient(configuration: resolvedConfiguration, session: session)
         return GuardianAcademicRemoteRepository(httpClient: httpClient, authenticationRepository: authenticationRepository)

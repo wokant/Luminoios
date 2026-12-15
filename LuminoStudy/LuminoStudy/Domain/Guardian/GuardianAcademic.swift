@@ -161,4 +161,22 @@ nonisolated struct GuardianAcademicRemoteRepository: GuardianSubjectsRepository,
             as: GuardianAcademicScheduleResponse.self
         )
     }
+    func sendProgress(feature: GuardianProgressFeature, schoolID: String, studentID: String, academicYearID: String, periodID: String?) async throws -> GuardianProgressPayload {
+        guard !schoolID.isEmpty, !studentID.isEmpty, !academicYearID.isEmpty else { throw HTTPClientError.invalidResponse }
+        var query = [URLQueryItem(name: "academicYearId", value: academicYearID)]
+        if let periodID, !periodID.isEmpty { query.append(URLQueryItem(name: "academicPeriodId", value: periodID)) }
+        let request = APIRequest(
+            path: "guardian-portal/mobile/children/\(studentID)/\(feature.rawValue)",
+            method: .get,
+            bearerToken: try await authenticationRepository.validAccessToken(),
+            headers: ["X-School-Id": schoolID],
+            queryItems: query
+        )
+        switch feature {
+        case .grades: return .grades(try await httpClient.send(request, as: GuardianGradesResponse.self))
+        case .attendance: return .attendance(try await httpClient.send(request, as: GuardianAttendanceResponse.self))
+        case .progress: return .progress(try await httpClient.send(request, as: GuardianProgressResponse.self))
+        }
+    }
+
 }
