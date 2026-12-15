@@ -4,6 +4,7 @@ struct TeacherContextSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: TeacherContextSelectionViewModel
     @State private var confirmsLogoutAll = false
+    @StateObject private var dashboard = TeacherDashboardViewModel()
 
     private var selectionKey: String {
         "\(router.snapshot?.profile.id ?? "")|\(router.activeContext?.schoolID ?? "")|\(router.contextGeneration)|\(router.isOfflinePortal)|\(router.requiresOnlineRevalidation)"
@@ -80,14 +81,15 @@ struct TeacherContextSelectionView: View {
             message("No se pudo cargar el contexto docente.")
         case let .content(assignments, selectedID):
             if let assignment = assignments.first(where: { $0.id == selectedID }) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(assignment.subject.name).font(.title2.bold())
-                    Text(assignment.classroom.name)
-                    Text(assignment.academicYear.name)
-                    Button("Cambiar asignación", action: viewModel.clearSelection)
+                if let content = dashboard.content(selectedID: assignment.id, assignments: assignments) {
+                    TeacherDashboardView(
+                        content: content,
+                        onSelect: { id in
+                            if let authorized = dashboard.authorizedSelection(id, in: content) { viewModel.select(authorized) }
+                        },
+                        onChangeAssignment: viewModel.clearSelection
+                    )
                 }
-                .padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 TeacherAssignmentList(
                     institutionName: router.selectedInstitution?.school.name,
