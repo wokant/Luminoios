@@ -3,7 +3,9 @@ import SwiftUI
 struct TeacherContextSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: TeacherContextSelectionViewModel
+    @ObservedObject var gradesViewModel: TeacherGradesViewModel
     @ObservedObject var academicViewModel: TeacherStudentsScheduleViewModel
+    @State private var showsGrades = false
     @State private var academicPage: TeacherAcademicPage?
     @State private var confirmsLogoutAll = false
     @StateObject private var dashboard = TeacherDashboardViewModel()
@@ -32,6 +34,20 @@ struct TeacherContextSelectionView: View {
                 ))
             }
         }
+        .navigationDestination(isPresented: $showsGrades) {
+            if case let .content(assignments, selectedID) = viewModel.visibleState(
+                profileID: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID,
+                contextGeneration: router.contextGeneration
+            ), let assignment = assignments.first(where: { $0.id == selectedID }),
+               let profileID = router.snapshot?.profile.id, let context = router.activeContext,
+               context.role == .teacher, !router.isOfflinePortal, !router.requiresOnlineRevalidation {
+                TeacherGradesView(viewModel: gradesViewModel, scope: .init(
+                    profileID: profileID, schoolID: context.schoolID, assignmentID: assignment.id,
+                    generation: router.contextGeneration))
+            } else {
+                Text("Se requiere conexión para acceder al portal docente.")
+            }
+        }
         .navigationDestination(item: $academicPage) { page in
             if case let .content(assignments, selectedID) = viewModel.visibleState(
                 profileID: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID,
@@ -50,7 +66,9 @@ struct TeacherContextSelectionView: View {
         }
         .onChange(of: router.contextGeneration) {
             academicPage = nil
+            showsGrades = false
             academicViewModel.clear()
+            gradesViewModel.clear()
         }
         .navigationTitle("Contexto docente")
         .accessibilityIdentifier("teacherContextSelection")
@@ -109,14 +127,17 @@ struct TeacherContextSelectionView: View {
                         onSelect: { id in
                             if let authorized = dashboard.authorizedSelection(id, in: content) {
                                 academicViewModel.clear()
+                                gradesViewModel.clear()
                                 viewModel.select(authorized)
                             }
                         },
                         onChangeAssignment: {
                             academicViewModel.clear()
+                            gradesViewModel.clear()
                             viewModel.clearSelection()
                         },
-                        onOpen: { academicPage = $0 }
+                        onOpen: { academicPage = $0 },
+                        onGrades: { showsGrades = true }
                     )
                 }
             } else {
