@@ -44,8 +44,14 @@ struct GuardianNotificationsScreen: View {
         } else {
             switch model.state {
             case .idle, .loading: ProgressView()
-            case .connectionRequired, .error:
-                Button("guardian_progress_error_message") { model.load(userID: userID, schoolID: schoolID) }
+            case .connectionRequired:
+                GuardianAcademicError(title: "guardian_connection_required_title", message: "guardian_connection_required_message") {
+                    model.load(userID: userID, schoolID: schoolID)
+                }
+            case .error:
+                GuardianAcademicError(title: "guardian_dashboard_error_title", message: "guardian_dashboard_error_message") {
+                    model.load(userID: userID, schoolID: schoolID)
+                }
             case let .content(items, count, next):
                 Text("guardian_unread_count \(count)").font(.headline)
                 if items.isEmpty { Text("guardian_content_empty") }
