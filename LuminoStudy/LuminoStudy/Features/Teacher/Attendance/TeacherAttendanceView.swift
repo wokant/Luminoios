@@ -102,6 +102,7 @@ private struct TeacherAttendanceEditor: View {
                 Button("Guardar") {
                     if let status { onSave(status, note.isEmpty ? nil : note) }
                 }
+                .buttonStyle(.borderless)
                 .disabled(status == nil || note.count > 500)
             }
         }
