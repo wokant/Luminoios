@@ -1,6 +1,78 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Archivada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Archived" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Archivada" } }
+      }
+    },
+    "Estado de tarea desconocido" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown task status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estado de tarea desconocido" } }
+      }
+    },
+    "Entregas: %lld" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submissions: %lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entregas: %lld" } }
+      }
+    },
+    "Puntaje máximo: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Maximum score: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Puntaje máximo: %@" } }
+      }
+    },
+    "Detalle de tarea" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Task details" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detalle de tarea" } }
+      }
+    },
+    "Borrador" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Draft" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Borrador" } }
+      }
+    },
+    "Publicada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Published" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Publicada" } }
+      }
+    },
+    "No se pudieron cargar las tareas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not load tasks." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron cargar las tareas." } }
+      }
+    },
+    "Se requiere conexión para consultar tareas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connection is required to view tasks." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se requiere conexión para consultar tareas." } }
+      }
+    },
+    "Sin tareas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No tasks" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin tareas" } }
+      }
+    },
+    "Cargando tareas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading tasks" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cargando tareas" } }
+      }
+    },
+    "Tareas docentes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher tasks" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tareas docentes" } }
+      }
+    },
     "Aceptar estado consultado y descartar intento" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Accept reviewed state and discard attempt" } },

@@ -5,6 +5,7 @@ struct TeacherDashboardView: View {
     let onSelect: (String) -> Void
     let onChangeAssignment: () -> Void
     var onOpen: (TeacherAcademicPage) -> Void = { _ in }
+    var onTasks: () -> Void = {}
     var onGrades: () -> Void = {}
     var onAttendance: () -> Void = {}
 
@@ -19,6 +20,7 @@ struct TeacherDashboardView: View {
             Section("Consulta académica") {
                 Button("Estudiantes autorizados") { onOpen(.students) }
                 Button("Horario de clases") { onOpen(.schedule) }
+                Button("Tareas docentes", action: onTasks)
                 Button("Calificaciones docentes", action: onGrades)
                 Button("Asistencia docente", action: onAttendance)
             }
