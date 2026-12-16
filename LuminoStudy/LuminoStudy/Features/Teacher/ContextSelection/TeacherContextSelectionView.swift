@@ -121,9 +121,13 @@ struct TeacherContextSelectionView: View {
                 viewModel.clear()
                 return
             }
+            if case .content = viewModel.visibleState(
+                profileID: profileID, schoolID: context.schoolID, contextGeneration: router.contextGeneration
+            ) {
+                return
+            }
             viewModel.load(profileID: profileID, schoolID: context.schoolID, contextGeneration: router.contextGeneration)
         }
-        .onDisappear { viewModel.clear() }
     }
 
     @ViewBuilder
