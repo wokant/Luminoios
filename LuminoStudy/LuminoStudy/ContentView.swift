@@ -131,7 +131,7 @@ struct ContentView: View {
         _router = StateObject(wrappedValue: appRouter)
         _loginViewModel = StateObject(wrappedValue: login)
         _studentAcademicViewModels = StateObject(
-            wrappedValue: StudentAcademicViewModels(repository: dashboardRepository)
+            wrappedValue: StudentAcademicViewModels(repository: dashboardRepository, tasksRepository: (try? MobileAppDependencies.makeStudentTasksRepository(authenticationRepository: repository)) ?? UnconfiguredStudentTasksRepository())
         )
         let teacherAttendanceRepository = (try? MobileAppDependencies.makeTeacherAttendanceRepository(
             authenticationRepository: repository

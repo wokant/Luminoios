@@ -316,6 +316,10 @@ private struct PortalTabNavigationStack: View {
                         viewModel: studentAcademicViewModels.schedule,
                         context: StudentDashboardContext(schoolId: context.schoolID, offlineSelectionHint: context)
                     )
+                } else if role == .student, tab.title == "Tareas", let context = router.activeContext {
+                    StudentTasksView(viewModel: studentAcademicViewModels.tasks,
+                        scope: StudentTasksScope(profileID: context.profileID, schoolID: context.schoolID, generation: contextGeneration),
+                        online: !router.isOfflinePortal && !router.requiresOnlineRevalidation)
                 } else if tab.title == "Más" {
                     moreDestinations
                 } else {

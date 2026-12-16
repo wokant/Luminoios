@@ -1,6 +1,65 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "student_tasks_status_unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown task status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estado de tarea desconocido" } }
+      }
+    },
+    "student_tasks_status_graded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Graded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Calificada" } }
+      }
+    },
+    "student_tasks_status_submitted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submitted" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entregada" } }
+      }
+    },
+    "student_tasks_status_overdue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Overdue" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Vencida" } }
+      }
+    },
+    "student_tasks_status_pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pending" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pendiente" } }
+      }
+    },
+    "Estado de tarea desconocido" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown task status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estado de tarea desconocido" } }
+      }
+    },
+    "No se pudieron cargar las tareas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not load tasks." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron cargar las tareas." } }
+      }
+    },
+    "Seleccionar año académico" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select academic year" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Seleccionar año académico" } }
+      }
+    },
+    "Se requiere conexión para consultar tareas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "A connection is required to view tasks." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se requiere conexión para consultar tareas." } }
+      }
+    },
     "Recargar calificación" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Reload grade" } },
