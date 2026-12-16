@@ -1,6 +1,96 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Revisada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reviewed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisada" } }
+      }
+    },
+    "Estado de entrega desconocido" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown submission status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Estado de entrega desconocido" } }
+      }
+    },
+    "Tardía" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Late" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tardía" } }
+      }
+    },
+    "Calificada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Graded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Calificada" } }
+      }
+    },
+    "Entregada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submitted" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entregada" } }
+      }
+    },
+    "Detalle de entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submission details" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detalle de entrega" } }
+      }
+    },
+    "Puntaje: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Score: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Puntaje: %@" } }
+      }
+    },
+    "Resultado" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Result" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Resultado" } }
+      }
+    },
+    "Respuesta entregada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submitted response" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Respuesta entregada" } }
+      }
+    },
+    "Consultar entregas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "View submissions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Consultar entregas" } }
+      }
+    },
+    "Entregas docentes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Teacher submissions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entregas docentes" } }
+      }
+    },
+    "No se pudieron cargar las entregas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not load submissions." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron cargar las entregas." } }
+      }
+    },
+    "Se requiere conexión para consultar entregas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connection is required to view submissions." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se requiere conexión para consultar entregas." } }
+      }
+    },
+    "Sin entregas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No submissions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin entregas" } }
+      }
+    },
+    "Cargando entregas" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading submissions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cargando entregas" } }
+      }
+    },
     "Revisa los campos y las opciones seleccionadas." : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Check the fields and selected options." } },

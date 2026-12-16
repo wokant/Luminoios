@@ -20,9 +20,11 @@ final class TeacherTasksViewModel: ObservableObject {
     private var revision = UUID()
     private var task: Task<Void, Never>?
 
+    let submissions: TeacherTaskSubmissionsViewModel
     let authoring: TeacherTaskAuthoringViewModel
     init(repository: any TeacherTasksRepository) {
         self.repository = repository
+        self.submissions = TeacherTaskSubmissionsViewModel(repository: repository)
         self.authoring = TeacherTaskAuthoringViewModel(repository: repository)
     }
     func visibleState(for scope: TeacherTasksScope) -> TeacherTasksState { self.scope == scope ? state : .loading }
@@ -52,6 +54,7 @@ final class TeacherTasksViewModel: ObservableObject {
         }
     }
     func clear() {
+        submissions.clear()
         authoring.clear()
         revision = UUID()
         task?.cancel()

@@ -46,7 +46,23 @@ nonisolated struct TeacherTaskUpdate: Encodable, Sendable {
     var status: String? = nil
 }
 
+nonisolated struct TeacherTaskSubmission: Decodable, Equatable, Identifiable, Sendable {
+    struct Grade: Decodable, Equatable, Sendable {
+        let score: String
+        let feedback: String?
+        let updatedAt: String
+    }
+    let id: String
+    let enrollmentId: String
+    let studentName: String
+    let content: String?
+    let submittedAt: String
+    let status: String
+    let grade: Grade?
+}
+
 nonisolated protocol TeacherTasksRepository: Sendable {
+    func submissions(schoolID: String, assignmentID: String, taskID: String) async throws -> [TeacherTaskSubmission]
     func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions
     func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask
     func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask
@@ -55,6 +71,8 @@ nonisolated protocol TeacherTasksRepository: Sendable {
 }
 
 extension TeacherTasksRepository {
+    func submissions(schoolID: String, assignmentID: String, taskID: String) async throws -> [TeacherTaskSubmission] { throw HTTPClientError.invalidResponse }
+
     func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions { throw HTTPClientError.invalidResponse }
     func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask { throw HTTPClientError.invalidResponse }
     func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask { throw HTTPClientError.invalidResponse }
@@ -71,6 +89,14 @@ nonisolated struct TeacherTasksRemoteRepository: TeacherTasksRepository {
         let path = "teacher-portal/mobile/tasks" + (taskID.map { "/" + $0 } ?? "")
         return APIRequest(path: path, method: .get, bearerToken: token, headers: ["X-School-Id": schoolID],
                           queryItems: taskID == nil ? [URLQueryItem(name: "teachingAssignmentId", value: assignmentID)] : [])
+    }
+
+    func submissions(schoolID: String, assignmentID: String, taskID: String) async throws -> [TeacherTaskSubmission] {
+        // Verify the task belongs to the selected assignment before requesting student content.
+        _ = try await detail(schoolID: schoolID, assignmentID: assignmentID, taskID: taskID)
+        let token = try await authenticationRepository.validAccessToken()
+        return try await httpClient.send(APIRequest(path: "teacher-portal/mobile/tasks/" + taskID + "/submissions",
+            method: .get, bearerToken: token, headers: ["X-School-Id": schoolID]), as: [TeacherTaskSubmission].self)
     }
 
     func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions {
