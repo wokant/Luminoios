@@ -96,6 +96,7 @@ struct TeacherTaskDetailView: View {
     let scope: TeacherTasksScope
     let taskID: String
     @State private var editing = false
+    @State private var showsSubmissions = false
 
     var body: some View {
         Group {
@@ -106,6 +107,7 @@ struct TeacherTaskDetailView: View {
                         if !task.academicPeriod.isClosed {
                             Button("Editar tarea") { editing = true }
                         }
+                        Button("Consultar entregas") { showsSubmissions = true }
                         TeacherTaskRow(task: task)
                         if let description = task.description { Text(description) }
                         Text(task.teachingAssignment.subject.name)
@@ -121,6 +123,9 @@ struct TeacherTaskDetailView: View {
                 VStack { Text("No se pudieron cargar las tareas."); Button("Reintentar") { viewModel.load(scope, taskID: taskID) } }
             default: ProgressView("Cargando tareas")
             }
+        }
+        .navigationDestination(isPresented: $showsSubmissions) {
+            TeacherTaskSubmissionsView(model: viewModel.submissions, scope: scope, taskID: taskID)
         }
         .navigationDestination(isPresented: $editing) {
             if case let .detail(task) = viewModel.visibleState(for: scope) {
