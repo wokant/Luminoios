@@ -904,7 +904,41 @@
           }
         }
       },
-      "guardian_task_pending" : {
+        "guardian_task_due": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Due date"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Fecha de entrega"
+            }
+          }
+        }
+      },
+      "guardian_task_no_due": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No due date"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sin fecha de entrega"
+            }
+          }
+        }
+      },
+    "guardian_task_pending" : {
         "extractionState": "manual",
         "localizations": {
           "en": {
