@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Periodo académico cerrado" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic period closed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Periodo académico cerrado" } }
+      }
+    },
+    "Sin instrucciones adicionales" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No additional instructions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin instrucciones adicionales" } }
+      }
+    },
+    "Sin fecha de entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No due date" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin fecha de entrega" } }
+      }
+    },
     "student_tasks_status_unknown" : {
       "extractionState" : "manual",
       "localizations" : {
