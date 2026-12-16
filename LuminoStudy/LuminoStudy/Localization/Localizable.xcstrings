@@ -1,6 +1,48 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Respuesta en texto" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Text response" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Respuesta en texto" } }
+      }
+    },
+    "Enviar entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submit response" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Enviar entrega" } }
+      }
+    },
+    "Verificando entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checking submission" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Verificando entrega" } }
+      }
+    },
+    "Entrega registrada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submission recorded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entrega registrada" } }
+      }
+    },
+    "No se pudo guardar la entrega." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The submission could not be saved." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo guardar la entrega." } }
+      }
+    },
+    "No se pudo confirmar la entrega. No vuelvas a enviarla." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The submission could not be confirmed. Do not send it again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo confirmar la entrega. No vuelvas a enviarla." } }
+      }
+    },
+    "Consultar estado de entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check submission status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Consultar estado de entrega" } }
+      }
+    },
     "Periodo académico cerrado" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic period closed" } },
