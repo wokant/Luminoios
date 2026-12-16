@@ -17,6 +17,10 @@ enum StudentTaskDetailState: Equatable {
     case loading, content(StudentTaskDetail), connectionRequired, error
 }
 
+enum StudentTaskResultState: Equatable {
+    case loading, content(StudentTaskResult), error
+}
+
 enum StudentTaskSubmissionState: Equatable {
     case editing, sending, checking, confirmed, uncertain, rejected
 }
@@ -84,6 +88,9 @@ final class StudentTasksViewModel: ObservableObject {
     @Published private(set) var detailState: StudentTaskDetailState = .loading
     @Published private(set) var submissionState: StudentTaskSubmissionState = .editing
     private let writeStore: any StudentTaskWriteStore
+    @Published private(set) var resultState: StudentTaskResultState = .loading
+    private var resultRequest: Task<Void, Never>?
+    private var resultRevision = UUID()
     private var writeRequest: Task<Void, Never>?
     private var detailRequest: Task<Void, Never>?
     private var detailRevision = UUID()
@@ -231,7 +238,34 @@ final class StudentTasksViewModel: ObservableObject {
         return date.map { $0 >= Date() } ?? false
     }
 
+    func visibleResult(for scope: StudentTasksScope, taskID: String) -> StudentTaskResultState {
+        self.scope == scope && detailID == taskID ? resultState : .loading
+    }
+
+    func loadResult(scope: StudentTasksScope, taskID: String) {
+        guard self.scope == scope, detailID == taskID, let year = selectedYear else { return }
+        resultRequest?.cancel()
+        resultRevision = UUID()
+        let revision = resultRevision
+        resultState = .loading
+        resultRequest = Task { [weak self, repository] in
+            do {
+                let result = try await repository.result(schoolID: scope.schoolID, yearID: year, taskID: taskID)
+                guard !Task.isCancelled, let self, self.resultRevision == revision, self.scope == scope,
+                      self.detailID == taskID else { return }
+                self.resultState = .content(result)
+            } catch {
+                guard !Task.isCancelled, let self, self.resultRevision == revision else { return }
+                self.resultState = .error
+            }
+        }
+    }
+
     func clearDetail() {
+        resultRequest?.cancel()
+        resultRequest = nil
+        resultRevision = UUID()
+        resultState = .loading
         writeRequest?.cancel()
         writeRequest = nil
         submissionState = .editing
