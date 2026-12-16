@@ -1,6 +1,48 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Sin respuesta en texto" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No text response available" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin respuesta en texto" } }
+      }
+    },
+    "No hay entrega registrada." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No submission recorded." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay entrega registrada." } }
+      }
+    },
+    "Sin retroalimentación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No feedback" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin retroalimentación" } }
+      }
+    },
+    "Respuesta enviada" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submitted response" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Respuesta enviada" } }
+      }
+    },
+    "No se pudieron cargar los resultados." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Results could not be loaded." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron cargar los resultados." } }
+      }
+    },
+    "Cargando resultados" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading results" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cargando resultados" } }
+      }
+    },
+    "Entrega y resultados" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Submission and results" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entrega y resultados" } }
+      }
+    },
     "Respuesta en texto" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Text response" } },
