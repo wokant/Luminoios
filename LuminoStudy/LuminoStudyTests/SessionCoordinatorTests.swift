@@ -435,6 +435,33 @@ struct SessionCoordinatorTests {
         #expect(await service.lastMobileLogoutRefreshToken() == "refresh-race-synthetic")
     }
 
+    @Test func identityChangeDuringRefreshPreventsLateTokenOverwrite() async throws {
+        let service = FakeMobileAuthService(blockRefresh: true)
+        let store = InMemoryRefreshTokenStore(token: "refresh-old-synthetic")
+        let coordinator = makeCoordinator(service: service, tokenStore: store)
+
+        let restoreTask = Task { try await coordinator.restoreSession() }
+        await service.waitForRefreshToStart()
+
+        let teacherSession = try await coordinator.login(
+            LoginCredentials(email: "teacher@example.edu", password: "synthetic-password")
+        )
+        #expect(teacherSession.profile.email == "teacher@example.edu")
+        #expect(try store.read() == "refresh-synthetic")
+
+        await service.releaseRefresh()
+        do {
+            _ = try await restoreTask.value
+            Issue.record("A refresh superseded by a new identity must not replace its token")
+        } catch let error as AuthenticationError {
+            #expect(error == .sessionSuperseded || error == .cancelled)
+        }
+
+        #expect(try store.read() == "refresh-synthetic")
+        #expect(await coordinator.currentUser()?.profile.email == "teacher@example.edu")
+        #expect(await service.refreshCallCount() == 1)
+    }
+
     @Test func loginResponseArrivingAfterLogoutIsRevokedCompensatorily() async throws {
         let service = FakeMobileAuthService(blockLogin: true)
         let store = InMemoryRefreshTokenStore()
