@@ -72,6 +72,7 @@ struct StudentTaskDetailView: View {
     let taskID: String
     let online: Bool
     @Environment(\.locale) private var locale
+    @State private var answer = ""
 
     var body: some View {
         Group {
@@ -95,6 +96,30 @@ struct StudentTaskDetailView: View {
                             else { Text("Sin instrucciones adicionales") }
                         }
                         if task.periodClosed { Text("Periodo académico cerrado") }
+                        if (task.status == "PENDING" && !task.periodClosed) || model.submissionState == .confirmed || model.submissionState == .uncertain || model.submissionState == .checking {
+                            Section("Respuesta en texto") {
+                                switch model.submissionState {
+                                case .editing, .rejected:
+                                    if model.submissionState == .rejected { Text("No se pudo guardar la entrega.") }
+                                    TextEditor(text: $answer)
+                                        .frame(minHeight: 100)
+                                        .accessibilityLabel(Text("Respuesta en texto"))
+                                        .onChange(of: answer) { _, value in
+                                            if value.count > 10000 { answer = String(value.prefix(10000)) }
+                                        }
+                                    Button("Enviar entrega") {
+                                        model.submit(answer, scope: scope, taskID: taskID, online: online)
+                                    }.disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                case .sending, .checking: ProgressView("Verificando entrega")
+                                case .confirmed: Text("Entrega registrada")
+                                case .uncertain:
+                                    Text("No se pudo confirmar la entrega. No vuelvas a enviarla.")
+                                    Button("Consultar estado de entrega") {
+                                        model.reconcile(scope: scope, taskID: taskID, online: online)
+                                    }
+                                }
+                            }
+                        }
                     }
                 case .connectionRequired: Text("Se requiere conexión para consultar tareas.")
                 case .error:
@@ -109,7 +134,9 @@ struct StudentTaskDetailView: View {
         .task(id: scope.generation.uuidString + taskID + String(online)) {
             model.loadDetail(taskID, scope: scope, online: online)
         }
-        .onDisappear { model.clearDetail() }
+        .onChange(of: scope) { _, _ in answer = "" }
+        .onChange(of: taskID) { _, _ in answer = "" }
+        .onDisappear { answer = ""; model.clearDetail() }
     }
 }
 

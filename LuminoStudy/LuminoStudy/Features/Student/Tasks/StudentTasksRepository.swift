@@ -24,7 +24,17 @@ nonisolated struct StudentTaskDetail: Decodable, Equatable, Identifiable, Sendab
     let periodClosed: Bool
 }
 
+nonisolated struct StudentTaskSubmissionReceipt: Decodable, Sendable {
+    let id: String
+    let status: String
+}
+
+private nonisolated struct StudentTaskSubmissionInput: Encodable, Sendable {
+    let content: String
+}
+
 nonisolated protocol StudentTasksRepository: Sendable {
+    func submit(schoolID: String, yearID: String, taskID: String, content: String) async throws -> StudentTaskSubmissionReceipt
     func detail(schoolID: String, yearID: String, taskID: String) async throws -> StudentTaskDetail
     func years(schoolID: String) async throws -> [StudentTaskYear]
     func list(schoolID: String, yearID: String) async throws -> [StudentTaskSummary]
@@ -33,6 +43,22 @@ nonisolated protocol StudentTasksRepository: Sendable {
 nonisolated struct StudentTasksRemoteRepository: StudentTasksRepository {
     let httpClient: any HTTPClient
     let authenticationRepository: any AuthenticationRepository
+
+    func submit(schoolID: String, yearID: String, taskID: String, content: String) async throws -> StudentTaskSubmissionReceipt {
+        guard !schoolID.isEmpty, UUID(uuidString: yearID) != nil, UUID(uuidString: taskID) != nil,
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, content.count <= 10000 else {
+            throw HTTPClientError.invalidResponse
+        }
+        let token = try await authenticationRepository.validAccessToken()
+        let request = APIRequest(path: "student-portal/mobile/task-details/" + taskID + "/submissions", method: .post,
+            body: try JSONEncoder().encode(StudentTaskSubmissionInput(content: content)), bearerToken: token,
+            headers: ["X-School-Id": schoolID], queryItems: [URLQueryItem(name: "academicYearId", value: yearID)])
+        let receipt = try await httpClient.send(request, as: StudentTaskSubmissionReceipt.self)
+        guard receipt.id.lowercased() == taskID.lowercased(), receipt.status == "SUBMITTED" else {
+            throw HTTPClientError.invalidResponse
+        }
+        return receipt
+    }
 
     func years(schoolID: String) async throws -> [StudentTaskYear] {
         guard !schoolID.isEmpty else { throw HTTPClientError.invalidResponse }
@@ -69,6 +95,9 @@ nonisolated struct UnconfiguredStudentTasksRepository: StudentTasksRepository {
 }
 
 extension StudentTasksRepository {
+    func submit(schoolID: String, yearID: String, taskID: String, content: String) async throws -> StudentTaskSubmissionReceipt {
+        throw HTTPClientError.invalidResponse
+    }
     func detail(schoolID: String, yearID: String, taskID: String) async throws -> StudentTaskDetail {
         throw HTTPClientError.invalidResponse
     }
