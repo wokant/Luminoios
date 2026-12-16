@@ -70,6 +70,9 @@ struct GuardianChildSelectionView: View {
                     viewModel.clear()
                     return
                 }
+                if case .content = viewModel.visibleState(for: userID, schoolID: context.schoolID) {
+                    return
+                }
                 viewModel.load(profileID: userID, schoolID: context.schoolID)
             }
             .onChange(of: router.contextGeneration) {
