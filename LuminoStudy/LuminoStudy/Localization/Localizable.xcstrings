@@ -1,6 +1,108 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Revisa los campos y las opciones seleccionadas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check the fields and selected options." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisa los campos y las opciones seleccionadas." } }
+      }
+    },
+    "Editar tarea" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit task" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Editar tarea" } }
+      }
+    },
+    "Crear tarea" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Create task" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Crear tarea" } }
+      }
+    },
+    "No se pudo cargar la configuración de tareas." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not load task settings." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cargar la configuración de tareas." } }
+      }
+    },
+    "No se pudo confirmar el resultado. Consulta el estado antes de continuar." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The result could not be confirmed. Check the status before continuing." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo confirmar el resultado. Consulta el estado antes de continuar." } }
+      }
+    },
+    "Cerrar" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrar" } }
+      }
+    },
+    "Recargar" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reload" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Recargar" } }
+      }
+    },
+    "La tarea cambió. Recarga antes de editar." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The task changed. Reload before editing." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La tarea cambió. Recarga antes de editar." } }
+      }
+    },
+    "Continuar" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Continuar" } }
+      }
+    },
+    "Publicar tarea" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Publish task" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Publicar tarea" } }
+      }
+    },
+    "Fecha de entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Due date" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fecha de entrega" } }
+      }
+    },
+    "Escala" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Scale" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Escala" } }
+      }
+    },
+    "Periodo académico" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Academic period" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Periodo académico" } }
+      }
+    },
+    "Puntaje máximo" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Maximum score" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Puntaje máximo" } }
+      }
+    },
+    "Instrucciones" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Instructions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Instrucciones" } }
+      }
+    },
+    "Título" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Title" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Título" } }
+      }
+    },
+    "Guardando o cargando tarea" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Saving or loading task" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardando o cargando tarea" } }
+      }
+    },
     "Archivada" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Archived" } },

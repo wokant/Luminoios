@@ -7,7 +7,7 @@ final class TeacherWriteRedirectGuard: NSObject, URLSessionTaskDelegate, @unchec
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(task.originalRequest?.httpMethod == "POST" ? nil : request)
+        completionHandler(["POST", "PATCH"].contains(task.originalRequest?.httpMethod ?? "") ? nil : request)
     }
 }
 

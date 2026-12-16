@@ -693,6 +693,9 @@ private struct UITestStudentDashboardRepository: StudentDashboardRepository {
 #endif
 
 private struct UnconfiguredTeacherTasksRepository: TeacherTasksRepository {
+    func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions { throw HTTPClientError.networkUnavailable }
+    func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask { throw HTTPClientError.networkUnavailable }
+    func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask { throw HTTPClientError.networkUnavailable }
     func list(schoolID: String, assignmentID: String) async throws -> [TeacherTask] { throw HTTPClientError.networkUnavailable }
     func detail(schoolID: String, assignmentID: String, taskID: String) async throws -> TeacherTask { throw HTTPClientError.networkUnavailable }
 }

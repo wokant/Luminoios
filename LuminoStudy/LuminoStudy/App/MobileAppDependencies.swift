@@ -58,7 +58,8 @@ enum MobileAppDependencies {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        let client = URLSessionHTTPClient(configuration: try APIConfiguration.load(), session: URLSession(configuration: configuration))
+        let session = URLSession(configuration: configuration, delegate: TeacherWriteRedirectGuard.shared, delegateQueue: nil)
+        let client = URLSessionHTTPClient(configuration: try APIConfiguration.load(), session: session)
         return TeacherTasksRemoteRepository(httpClient: client, authenticationRepository: authenticationRepository)
     }
 
