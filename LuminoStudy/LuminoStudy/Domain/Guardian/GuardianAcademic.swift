@@ -171,6 +171,19 @@ nonisolated struct GuardianAcademicRemoteRepository: GuardianSubjectsRepository,
 
     func sendContent(feature: GuardianContentFeature, schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianContentPayload {
         guard !schoolID.isEmpty, !studentID.isEmpty, !academicYearID.isEmpty else { throw HTTPClientError.invalidResponse }
+        if feature == .tasks {
+            let request = APIRequest(
+                path: "guardian-portal/mobile/children/\(studentID)/task-details", method: .get,
+                bearerToken: try await authenticationRepository.validAccessToken(),
+                headers: ["X-School-Id": schoolID],
+                queryItems: [URLQueryItem(name: "academicYearId", value: academicYearID)]
+            )
+            let items = try await httpClient.send(request, as: [GuardianTaskItem].self)
+            guard items.allSatisfy({ !$0.id.isEmpty }), Set(items.map(\.id)).count == items.count else {
+                throw HTTPClientError.invalidResponse
+            }
+            return .tasks(GuardianContentResponse(studentId: studentID, academicYearId: academicYearID, items: items))
+        }
         let request = APIRequest(
             path: "guardian-portal/mobile/children/\(studentID)/\(feature.rawValue)",
             method: .get,
@@ -179,7 +192,7 @@ nonisolated struct GuardianAcademicRemoteRepository: GuardianSubjectsRepository,
             queryItems: [URLQueryItem(name: "academicYearId", value: academicYearID)]
         )
         switch feature {
-        case .tasks: return .tasks(try await httpClient.send(request, as: GuardianContentResponse<GuardianTaskItem>.self))
+        case .tasks: throw HTTPClientError.invalidResponse
         case .news: return .news(try await httpClient.send(request, as: GuardianContentResponse<GuardianNewsItem>.self))
         case .events: return .events(try await httpClient.send(request, as: GuardianContentResponse<GuardianEventItem>.self))
         }
