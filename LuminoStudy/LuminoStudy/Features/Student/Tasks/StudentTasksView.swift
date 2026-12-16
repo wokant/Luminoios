@@ -6,6 +6,7 @@ struct StudentTasksView: View {
     let online: Bool
     @Environment(\.locale) private var locale
     @State private var connectionLost = false
+    @State private var selectedTask: String?
 
     var body: some View {
         Group {
@@ -27,7 +28,10 @@ struct StudentTasksView: View {
                     case .loading: ProgressView("Cargando tareas")
                     case .empty: ContentUnavailableView("Sin tareas", systemImage: "checklist")
                     case let .list(tasks):
-                        List(tasks) { task in StudentTaskRow(task: task, locale: locale) }
+                        List(tasks) { task in
+                            Button { selectedTask = task.id } label: { StudentTaskRow(task: task, locale: locale) }
+                                .accessibilityIdentifier("student-task-" + task.id)
+                        }
                     case .connectionRequired: message("Se requiere conexión para consultar tareas.")
                     case .error: message("No se pudieron cargar las tareas.")
                     }
@@ -35,6 +39,11 @@ struct StudentTasksView: View {
             }
         }
         .navigationTitle("Tareas")
+        .navigationDestination(item: $selectedTask) { taskID in
+            StudentTaskDetailView(model: viewModel, scope: scope, taskID: taskID, online: online && !connectionLost)
+        }
+        .onChange(of: selectedTask) { _, value in if value == nil { viewModel.clearDetail() } }
+        .onChange(of: scope) { _, _ in selectedTask = nil }
         .task(id: scope.generation.uuidString + scope.profileID + scope.schoolID + String(online)) {
             viewModel.load(scope, online: online)
         }
@@ -46,7 +55,7 @@ struct StudentTasksView: View {
             connectionLost = false
             viewModel.load(scope, online: online)
         }
-        .onDisappear { viewModel.clear() }
+        .onDisappear { if selectedTask == nil { viewModel.clear() } }
     }
 
     private func message(_ title: LocalizedStringKey) -> some View {
@@ -54,6 +63,53 @@ struct StudentTasksView: View {
             Text(title)
             Button("Reintentar") { if !connectionLost { viewModel.load(scope, online: online) } }
         }.padding()
+    }
+}
+
+struct StudentTaskDetailView: View {
+    @ObservedObject var model: StudentTasksViewModel
+    let scope: StudentTasksScope
+    let taskID: String
+    let online: Bool
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        Group {
+            if !online { Text("Se requiere conexión para consultar tareas.") }
+            else {
+                switch model.visibleDetail(for: scope, taskID: taskID) {
+                case .loading: ProgressView("Cargando tareas")
+                case let .content(task):
+                    List {
+                        Section {
+                            Text(task.title).font(.headline)
+                            Text(task.subjectName)
+                            Text(StudentTaskRow.status(task.status))
+                        }
+                        Section("Fecha de entrega") {
+                            Text(task.dueAt.flatMap { StudentTaskRow.dueDate($0, locale: locale) }
+                                 ?? String(localized: "Sin fecha de entrega"))
+                        }
+                        Section("Instrucciones") {
+                            if let instructions = task.description, !instructions.isEmpty { Text(instructions) }
+                            else { Text("Sin instrucciones adicionales") }
+                        }
+                        if task.periodClosed { Text("Periodo académico cerrado") }
+                    }
+                case .connectionRequired: Text("Se requiere conexión para consultar tareas.")
+                case .error:
+                    VStack {
+                        Text("No se pudieron cargar las tareas.")
+                        Button("Reintentar") { model.loadDetail(taskID, scope: scope, online: online) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Detalle de tarea")
+        .task(id: scope.generation.uuidString + taskID + String(online)) {
+            model.loadDetail(taskID, scope: scope, online: online)
+        }
+        .onDisappear { model.clearDetail() }
     }
 }
 
@@ -71,7 +127,7 @@ private struct StudentTaskRow: View {
         }.accessibilityElement(children: .combine)
     }
 
-    private static func dueDate(_ value: String, locale: Locale) -> String? {
+    static func dueDate(_ value: String, locale: Locale) -> String? {
         let parser = ISO8601DateFormatter()
         let date = parser.date(from: value) ?? {
             parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -98,6 +154,12 @@ private struct StudentTaskRow: View {
 
 #if DEBUG
 private struct StudentTasksPreviewRepository: StudentTasksRepository {
+    var language: String = "es"
+    func detail(schoolID: String, yearID: String, taskID: String) async throws -> StudentTaskDetail {
+        StudentTaskDetail(id: taskID, title: language == "en" ? "Sample activity" : "Actividad de ejemplo",
+            description: language == "en" ? "Sample instructions" : "Instrucciones de ejemplo",
+            dueAt: nil, subjectName: language == "en" ? "Mathematics" : "Matemáticas", status: "PENDING", periodClosed: false)
+    }
     func years(schoolID: String) async throws -> [StudentTaskYear] {
         [StudentTaskYear(id: "sample", name: "Año de ejemplo", isCurrent: true)]
     }
@@ -121,5 +183,27 @@ private struct StudentTasksPreview: View {
 
 #Preview("Student tasks EN dark") {
     StudentTasksPreview().environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+#Preview("Detalle Student ES") {
+    StudentTaskDetailPreview(language: "es").environment(\.locale, Locale(identifier: "es")).preferredColorScheme(.light)
+}
+#Preview("Student detail EN dark") {
+    StudentTaskDetailPreview(language: "en").environment(\.locale, Locale(identifier: "en")).preferredColorScheme(.dark)
+}
+private struct StudentTaskDetailPreview: View {
+    @StateObject private var model: StudentTasksViewModel
+    private let scope = StudentTasksScope(profileID: "sample", schoolID: "sample", generation: UUID())
+    init(language: String) {
+        _model = StateObject(wrappedValue: StudentTasksViewModel(repository: StudentTasksPreviewRepository(language: language)))
+    }
+    var body: some View {
+        Group {
+            if case .list = model.visibleState(for: scope) {
+                StudentTaskDetailView(model: model, scope: scope, taskID: "0", online: true)
+            } else {
+                ProgressView()
+            }
+        }.task { model.load(scope, online: true) }
+    }
 }
 #endif

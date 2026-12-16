@@ -11,11 +11,19 @@ enum StudentTasksState: Equatable {
     case loading, empty, list([StudentTaskSummary]), connectionRequired, error
 }
 
+enum StudentTaskDetailState: Equatable {
+    case loading, content(StudentTaskDetail), connectionRequired, error
+}
+
 @MainActor
 final class StudentTasksViewModel: ObservableObject {
     @Published private(set) var state: StudentTasksState = .loading
     @Published private(set) var years: [StudentTaskYear] = []
     @Published private(set) var selectedYear: String?
+    @Published private(set) var detailState: StudentTaskDetailState = .loading
+    private var detailRequest: Task<Void, Never>?
+    private var detailRevision = UUID()
+    private var detailID: String?
     private let repository: any StudentTasksRepository
     private var scope: StudentTasksScope?
     private var revision = UUID()
@@ -50,6 +58,7 @@ final class StudentTasksViewModel: ObservableObject {
 
     func select(_ yearID: String, scope: StudentTasksScope) {
         guard self.scope == scope, years.contains(where: { $0.id == yearID }) else { return }
+        clearDetail()
         request?.cancel()
         revision = UUID()
         let revision = revision
@@ -67,7 +76,39 @@ final class StudentTasksViewModel: ObservableObject {
         }
     }
 
+    func visibleDetail(for scope: StudentTasksScope, taskID: String) -> StudentTaskDetailState {
+        self.scope == scope && detailID == taskID ? detailState : .loading
+    }
+
+    func loadDetail(_ taskID: String, scope: StudentTasksScope, online: Bool) {
+        clearDetail()
+        guard self.scope == scope, let year = selectedYear,
+              case let .list(rows) = state, rows.contains(where: { $0.id == taskID }) else { return }
+        detailID = taskID
+        guard online else { detailState = .connectionRequired; return }
+        let revision = detailRevision
+        detailRequest = Task { [weak self, repository] in
+            do {
+                let detail = try await repository.detail(schoolID: scope.schoolID, yearID: year, taskID: taskID)
+                guard !Task.isCancelled, let self, self.detailRevision == revision else { return }
+                self.detailState = .content(detail)
+            } catch {
+                guard !Task.isCancelled, let self, self.detailRevision == revision else { return }
+                self.detailState = Self.failure(error) == .connectionRequired ? .connectionRequired : .error
+            }
+        }
+    }
+
+    func clearDetail() {
+        detailRevision = UUID()
+        detailRequest?.cancel()
+        detailRequest = nil
+        detailID = nil
+        detailState = .loading
+    }
+
     func clear() {
+        clearDetail()
         revision = UUID()
         request?.cancel()
         request = nil
