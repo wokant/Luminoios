@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GuardianContentScreen: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var viewModel: GuardianContentViewModel
     let userID: String
     let schoolID: String
@@ -38,12 +39,7 @@ struct GuardianContentScreen: View {
         switch payload {
         case let .tasks(response):
             ForEach(response.items) { item in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title).font(.headline)
-                    Text(item.subjectName)
-                    Text(statusKey(item.studentStatus)).foregroundStyle(.secondary)
-                    if let date = item.dueAt { Text(formattedDate(date)) }
-                }
+                GuardianTaskStatusRow(item: item)
             }
         case let .news(response):
             ForEach(response.items) { item in
@@ -66,11 +62,34 @@ struct GuardianContentScreen: View {
     }
 
     private func formattedDate(_ value: String) -> String {
-        StudentDashboardFormatting.timeOrDateTime(value, locale: .current, includeDate: true)
+        StudentDashboardFormatting.timeOrDateTime(value, locale: locale, includeDate: true)
     }
 
-    private func statusKey(_ status: String) -> LocalizedStringKey {
-        switch status {
+
+}
+
+private struct GuardianTaskStatusRow: View {
+    @Environment(\.locale) private var locale
+    let item: GuardianTaskItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.title).font(.headline)
+            Text(item.subjectName)
+            Text(statusKey).foregroundStyle(.secondary)
+            if let date = item.dueAt {
+                Text("guardian_task_due")
+                Text(StudentDashboardFormatting.timeOrDateTime(date, locale: locale, includeDate: true))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("guardian_task_no_due").foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statusKey: LocalizedStringKey {
+        switch item.studentStatus {
         case "PENDING": "guardian_task_pending"
         case "OVERDUE": "guardian_task_overdue"
         case "SUBMITTED": "guardian_task_submitted"
@@ -94,7 +113,10 @@ private struct GuardianContentPreviewRepository: GuardianContentRepository {
         }
         switch feature {
         case .tasks: return .tasks(GuardianContentResponse(studentId: studentID, academicYearId: academicYearID, items: scenario == .empty ? [] : [
-            GuardianTaskItem(id: "fixture-task", title: "Actividad de ejemplo", dueAt: "2026-12-14T12:00:00Z", subjectName: "Matemáticas", studentStatus: "PENDING")
+            GuardianTaskItem(id: "fixture-task", title: "Actividad de ejemplo", dueAt: "2026-12-14T12:00:00Z", subjectName: "Matemáticas", studentStatus: "PENDING"),
+            GuardianTaskItem(id: "fixture-overdue", title: "Ejercicio de ejemplo", dueAt: "2026-12-10T12:00:00Z", subjectName: "Matemáticas", studentStatus: "OVERDUE"),
+            GuardianTaskItem(id: "fixture-submitted", title: "Lectura de ejemplo", dueAt: nil, subjectName: "Lengua", studentStatus: "SUBMITTED"),
+            GuardianTaskItem(id: "fixture-graded", title: "Proyecto de ejemplo", dueAt: nil, subjectName: "Ciencias", studentStatus: "GRADED")
         ]))
         case .news: return .news(GuardianContentResponse(studentId: studentID, academicYearId: academicYearID, items: scenario == .empty ? [] : [
             GuardianNewsItem(id: "fixture-news", title: "Comunicado de ejemplo", content: "Contenido sintético", publishedAt: nil)
