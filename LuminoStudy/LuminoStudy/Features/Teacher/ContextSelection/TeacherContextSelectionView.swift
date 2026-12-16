@@ -4,8 +4,10 @@ struct TeacherContextSelectionView: View {
     @ObservedObject var router: AppRouter
     @ObservedObject var viewModel: TeacherContextSelectionViewModel
     @ObservedObject var attendanceViewModel: TeacherAttendanceViewModel
+    @ObservedObject var tasksViewModel: TeacherTasksViewModel
     @ObservedObject var gradesViewModel: TeacherGradesViewModel
     @ObservedObject var academicViewModel: TeacherStudentsScheduleViewModel
+    @State private var showsTasks = false
     @State private var showsGrades = false
     @State private var showsAttendance = false
     @State private var academicPage: TeacherAcademicPage?
@@ -50,6 +52,18 @@ struct TeacherContextSelectionView: View {
                 Text("Se requiere conexión para acceder al portal docente.")
             }
         }
+        .navigationDestination(isPresented: $showsTasks) {
+            if case let .content(assignments, selectedID) = viewModel.visibleState(
+                profileID: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID,
+                contextGeneration: router.contextGeneration
+            ), let assignment = assignments.first(where: { $0.id == selectedID }),
+               let profileID = router.snapshot?.profile.id, let context = router.activeContext,
+               context.role == .teacher, !router.isOfflinePortal, !router.requiresOnlineRevalidation {
+                TeacherTasksView(viewModel: tasksViewModel, scope: .init(
+                    profileID: profileID, schoolID: context.schoolID, assignmentID: assignment.id,
+                    generation: router.contextGeneration))
+            } else { Text("Se requiere conexión para acceder al portal docente.") }
+        }
         .navigationDestination(isPresented: $showsGrades) {
             if case let .content(assignments, selectedID) = viewModel.visibleState(
                 profileID: router.snapshot?.profile.id, schoolID: router.activeContext?.schoolID,
@@ -82,6 +96,8 @@ struct TeacherContextSelectionView: View {
         }
         .onChange(of: router.contextGeneration) {
             academicPage = nil
+            showsTasks = false
+            tasksViewModel.clear()
             showsGrades = false
             showsAttendance = false
             attendanceViewModel.clear()
@@ -149,6 +165,7 @@ struct TeacherContextSelectionView: View {
                         onSelect: { id in
                             if let authorized = dashboard.authorizedSelection(id, in: content) {
                                 academicViewModel.clear()
+                                tasksViewModel.clear()
                                 gradesViewModel.clear()
                                 attendanceViewModel.clear()
                                 viewModel.select(authorized)
@@ -156,11 +173,13 @@ struct TeacherContextSelectionView: View {
                         },
                         onChangeAssignment: {
                             academicViewModel.clear()
+                            tasksViewModel.clear()
                             gradesViewModel.clear()
                             attendanceViewModel.clear()
                             viewModel.clearSelection()
                         },
                         onOpen: { academicPage = $0 },
+                        onTasks: { showsTasks = true },
                         onGrades: { showsGrades = true },
                         onAttendance: { showsAttendance = true }
                     )

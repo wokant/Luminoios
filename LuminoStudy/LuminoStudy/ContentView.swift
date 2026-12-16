@@ -6,6 +6,7 @@ struct ContentView: View {
     @StateObject private var loginViewModel: LoginViewModel
     @StateObject private var studentAcademicViewModels: StudentAcademicViewModels
     @StateObject private var teacherAttendanceViewModel: TeacherAttendanceViewModel
+    @StateObject private var teacherTasksViewModel: TeacherTasksViewModel
     @StateObject private var teacherGradesViewModel: TeacherGradesViewModel
     @StateObject private var teacherStudentsScheduleViewModel: TeacherStudentsScheduleViewModel
     @StateObject private var teacherContextSelectionViewModel: TeacherContextSelectionViewModel
@@ -136,6 +137,8 @@ struct ContentView: View {
             authenticationRepository: repository
         )) ?? UnconfiguredTeacherAttendanceRepository()
         _teacherAttendanceViewModel = StateObject(wrappedValue: TeacherAttendanceViewModel(repository: teacherAttendanceRepository))
+        let teacherTasksRepository = (try? MobileAppDependencies.makeTeacherTasksRepository(authenticationRepository: repository)) ?? UnconfiguredTeacherTasksRepository()
+        _teacherTasksViewModel = StateObject(wrappedValue: TeacherTasksViewModel(repository: teacherTasksRepository))
         let teacherGradesRepository = (try? MobileAppDependencies.makeTeacherGradesRepository(
             authenticationRepository: repository
         )) ?? UnconfiguredTeacherGradesRepository()
@@ -252,7 +255,7 @@ struct ContentView: View {
                     }
                 } else if router.activeContext?.role == .teacher {
                     NavigationStack {
-                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel, attendanceViewModel: teacherAttendanceViewModel, gradesViewModel: teacherGradesViewModel, academicViewModel: teacherStudentsScheduleViewModel)
+                        TeacherContextSelectionView(router: router, viewModel: teacherContextSelectionViewModel, attendanceViewModel: teacherAttendanceViewModel, tasksViewModel: teacherTasksViewModel, gradesViewModel: teacherGradesViewModel, academicViewModel: teacherStudentsScheduleViewModel)
                     }
                 } else {
                     PortalShellView(router: router, studentAcademicViewModels: studentAcademicViewModels)
@@ -267,6 +270,7 @@ struct ContentView: View {
             teacherContextSelectionViewModel.clear()
             teacherStudentsScheduleViewModel.clear()
             teacherGradesViewModel.clear()
+            teacherTasksViewModel.clear()
             teacherAttendanceViewModel.clear()
             guardianContextSelectionViewModel.clear()
             guardianDashboardViewModel.clear()
@@ -687,3 +691,8 @@ private struct UITestStudentDashboardRepository: StudentDashboardRepository {
     }
 }
 #endif
+
+private struct UnconfiguredTeacherTasksRepository: TeacherTasksRepository {
+    func list(schoolID: String, assignmentID: String) async throws -> [TeacherTask] { throw HTTPClientError.networkUnavailable }
+    func detail(schoolID: String, assignmentID: String, taskID: String) async throws -> TeacherTask { throw HTTPClientError.networkUnavailable }
+}
