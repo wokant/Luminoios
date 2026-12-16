@@ -10,8 +10,10 @@ final class StudentAcademicViewModels: ObservableObject {
     let schedule: StudentScheduleViewModel
     let grades: StudentGradesViewModel
     let attendance: StudentAttendanceViewModel
+    let tasks: StudentTasksViewModel
 
-    init(repository: any StudentDashboardRepository) {
+    init(repository: any StudentDashboardRepository, tasksRepository: any StudentTasksRepository = UnconfiguredStudentTasksRepository()) {
+        tasks = StudentTasksViewModel(repository: tasksRepository)
         let failureHandler = StudentAcademicFailureHandler()
         dashboard = StudentDashboardFeatureViewModel(repository: repository, failureHandler: failureHandler)
         subjects = StudentSubjectsViewModel(repository: repository, failureHandler: failureHandler)
@@ -40,6 +42,7 @@ final class StudentAcademicViewModels: ObservableObject {
         schedule.clear()
         grades.clear()
         attendance.clear()
+        tasks.clear()
     }
 
 }
