@@ -3,6 +3,39 @@ import Testing
 @testable import LuminoStudy
 
 @MainActor
+struct GuardianTaskResultTests {
+    @Test
+    func taskResultUsesSelectedChildAndOnlyExposesGradeProjection() async throws {
+        let http = GuardianAcademicRecordingHTTPClient(body: """
+        {"id":"task-a","title":"Synthetic task","subjectName":"Math","status":"GRADED","maxScore":"5","submission":{"status":"GRADED","grade":{"score":"4","feedback":"Synthetic feedback","updatedAt":"2026-12-01T00:00:00Z"}}}
+        """)
+        let repository: any GuardianContentRepository = GuardianAcademicRemoteRepository(httpClient: http, authenticationRepository: GuardianAcademicTestAuthenticationRepository())
+        let result = try await repository.loadTaskResult(schoolID: "school-a", studentID: "child-a", yearID: "year-a", taskID: "task-a")
+        let request = await http.request
+        #expect(result.submission?.grade?.score == "4")
+        #expect(result.submission?.grade?.feedback == "Synthetic feedback")
+        #expect(request?.path == "guardian-portal/mobile/children/child-a/task-details/task-a")
+        #expect(request?.headers["X-School-Id"] == "school-a")
+        #expect(request?.queryItems == [URLQueryItem(name: "academicYearId", value: "year-a")])
+    }
+
+    @Test
+    func taskResultRejectsDifferentTask() async {
+        let http = GuardianAcademicRecordingHTTPClient(body: """
+        {"id":"other-task","title":"Synthetic task","subjectName":"Math","status":"PENDING","maxScore":"5","submission":null}
+        """)
+        let repository = GuardianAcademicRemoteRepository(httpClient: http, authenticationRepository: GuardianAcademicTestAuthenticationRepository())
+        do {
+            _ = try await repository.loadTaskResult(schoolID: "school-a", studentID: "child-a", yearID: "year-a", taskID: "task-a")
+            Issue.record("Expected invalid response")
+        } catch {
+            #expect(error is HTTPClientError)
+        }
+    }
+
+}
+
+@MainActor
 struct GuardianAcademicTests {
     @Test
     func guardianScheduleFormatsBackendIsoClockAsLocalizedWeekdayAndTime() {

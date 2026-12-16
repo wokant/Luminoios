@@ -59,6 +59,15 @@ class GuardianContentViewModel: ObservableObject {
         scope == Scope(user: userID, school: schoolID, student: studentID, year: yearID) ? state : .idle
     }
 
+    func taskResult(userID: String, schoolID: String, studentID: String, yearID: String, taskID: String) async throws -> GuardianTaskResult {
+        let current = Scope(user: userID, school: schoolID, student: studentID, year: yearID)
+        let request = generation
+        guard feature == .tasks, scope == current else { throw CancellationError() }
+        let result = try await repository.loadTaskResult(schoolID: schoolID, studentID: studentID, yearID: yearID, taskID: taskID)
+        guard !Task.isCancelled, generation == request, scope == current, result.id == taskID else { throw CancellationError() }
+        return result
+    }
+
     func clear() {
         generation = UUID()
         task?.cancel()

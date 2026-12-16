@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Resultado de la tarea" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Task result" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Resultado de la tarea" } }
+      }
+    },
     "Sin respuesta en texto" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "No text response available" } },
