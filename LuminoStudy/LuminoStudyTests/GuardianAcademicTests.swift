@@ -27,6 +27,23 @@ struct GuardianAcademicTests {
     }
 
     @Test
+    func tasksUseMinimizedChildScopedContract() async throws {
+        let http = GuardianAcademicRecordingHTTPClient(body: """
+        [{"id":"task-a","title":"Synthetic task","dueAt":null,"subjectName":"Math","status":"OVERDUE"}]
+        """)
+        let repository = GuardianAcademicRemoteRepository(httpClient: http, authenticationRepository: GuardianAcademicTestAuthenticationRepository())
+        let payload = try await repository.loadContent(feature: .tasks, schoolID: "school-a", studentID: "child-a", academicYearID: "year-a")
+        let request = await http.request
+        guard case let .tasks(response) = payload else { Issue.record("Expected tasks"); return }
+        #expect(response.studentId == "child-a")
+        #expect(response.academicYearId == "year-a")
+        #expect(response.items.first?.studentStatus == "OVERDUE")
+        #expect(request?.path == "guardian-portal/mobile/children/child-a/task-details")
+        #expect(request?.headers["X-School-Id"] == "school-a")
+        #expect(request?.queryItems == [URLQueryItem(name: "academicYearId", value: "year-a")])
+    }
+
+    @Test
     func subjectsRequestIncludesSelectedInstitutionChildAndAcademicYear() async throws {
         let http = GuardianAcademicRecordingHTTPClient(body: """
         {"studentId":"synthetic-child","academicYearId":"synthetic-year","items":[{"assignmentId":"synthetic-assignment","subjectId":"synthetic-subject","name":"Matemáticas","code":"MAT"}]}

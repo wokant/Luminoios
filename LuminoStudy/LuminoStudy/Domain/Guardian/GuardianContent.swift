@@ -6,6 +6,11 @@ nonisolated struct GuardianTaskItem: Decodable, Equatable, Identifiable, Sendabl
     let dueAt: String?
     let subjectName: String
     let studentStatus: String
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, dueAt, subjectName
+        case studentStatus = "status"
+    }
 }
 
 nonisolated struct GuardianNewsItem: Decodable, Equatable, Identifiable, Sendable {
