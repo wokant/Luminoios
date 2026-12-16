@@ -4,10 +4,18 @@ struct TeacherTasksView: View {
     @ObservedObject var viewModel: TeacherTasksViewModel
     let scope: TeacherTasksScope
     @State private var selectedID: String?
+    @State private var authoring = false
 
     var body: some View {
         content
             .navigationTitle("Tareas docentes")
+            .toolbar { Button("Crear tarea") { authoring = true } }
+            .navigationDestination(isPresented: $authoring) {
+                TeacherTaskAuthoringView(model: viewModel.authoring, scope: scope, task: nil) {
+                    authoring = false; viewModel.load(scope)
+                }
+            }
+            .onChange(of: authoring) { _, active in if !active { viewModel.load(scope) } }
             .task(id: scope.generation.uuidString + scope.assignmentID) { selectedID = nil; viewModel.load(scope) }
             .navigationDestination(item: $selectedID) { id in
                 TeacherTaskDetailView(viewModel: viewModel, scope: scope, taskID: id)
@@ -87,6 +95,7 @@ struct TeacherTaskDetailView: View {
     @ObservedObject var viewModel: TeacherTasksViewModel
     let scope: TeacherTasksScope
     let taskID: String
+    @State private var editing = false
 
     var body: some View {
         Group {
@@ -94,6 +103,9 @@ struct TeacherTaskDetailView: View {
             case let .detail(task):
                 if task.id == taskID {
                     List {
+                        if !task.academicPeriod.isClosed {
+                            Button("Editar tarea") { editing = true }
+                        }
                         TeacherTaskRow(task: task)
                         if let description = task.description { Text(description) }
                         Text(task.teachingAssignment.subject.name)
@@ -110,6 +122,14 @@ struct TeacherTaskDetailView: View {
             default: ProgressView("Cargando tareas")
             }
         }
+        .navigationDestination(isPresented: $editing) {
+            if case let .detail(task) = viewModel.visibleState(for: scope) {
+                TeacherTaskAuthoringView(model: viewModel.authoring, scope: scope, task: task) {
+                    editing = false; viewModel.load(scope, taskID: taskID)
+                }
+            }
+        }
+        .onChange(of: editing) { _, active in if !active { viewModel.load(scope, taskID: taskID) } }
         .navigationTitle("Detalle de tarea")
         .task(id: taskID) { viewModel.load(scope, taskID: taskID) }
     }

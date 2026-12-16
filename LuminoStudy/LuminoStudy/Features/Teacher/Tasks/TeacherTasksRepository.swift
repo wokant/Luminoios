@@ -19,9 +19,45 @@ nonisolated struct TeacherTask: Decodable, Equatable, Identifiable, Sendable {
     let _count: Count
 }
 
+nonisolated struct TeacherTaskOptions: Decodable, Sendable {
+    struct Period: Decodable, Identifiable, Sendable { let id: String; let name: String; let isClosed: Bool }
+    struct Scale: Decodable, Identifiable, Sendable { let id: String; let name: String; let minimum: String; let maximum: String }
+    let periods: [Period]
+    let scales: [Scale]
+}
+
+nonisolated struct TeacherTaskCreate: Encodable, Equatable, Sendable {
+    let requestId: String
+    let teachingAssignmentId: String
+    let academicPeriodId: String
+    let gradingScaleId: String
+    let title: String
+    let description: String?
+    let dueAt: String?
+    let maxScore: String
+}
+
+nonisolated struct TeacherTaskUpdate: Encodable, Sendable {
+    let expectedUpdatedAt: String
+    var title: String? = nil
+    var description: String? = nil
+    var dueAt: String? = nil
+    var maxScore: String? = nil
+    var status: String? = nil
+}
+
 nonisolated protocol TeacherTasksRepository: Sendable {
+    func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions
+    func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask
+    func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask
     func list(schoolID: String, assignmentID: String) async throws -> [TeacherTask]
     func detail(schoolID: String, assignmentID: String, taskID: String) async throws -> TeacherTask
+}
+
+extension TeacherTasksRepository {
+    func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions { throw HTTPClientError.invalidResponse }
+    func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask { throw HTTPClientError.invalidResponse }
+    func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask { throw HTTPClientError.invalidResponse }
 }
 
 nonisolated struct TeacherTasksRemoteRepository: TeacherTasksRepository {
@@ -35,6 +71,33 @@ nonisolated struct TeacherTasksRemoteRepository: TeacherTasksRepository {
         let path = "teacher-portal/mobile/tasks" + (taskID.map { "/" + $0 } ?? "")
         return APIRequest(path: path, method: .get, bearerToken: token, headers: ["X-School-Id": schoolID],
                           queryItems: taskID == nil ? [URLQueryItem(name: "teachingAssignmentId", value: assignmentID)] : [])
+    }
+
+    func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions {
+        guard !schoolID.isEmpty, UUID(uuidString: assignmentID) != nil else { throw HTTPClientError.invalidResponse }
+        let token = try await authenticationRepository.validAccessToken()
+        return try await httpClient.send(APIRequest(path: "teacher-portal/mobile/tasks/context", method: .get,
+            bearerToken: token, headers: ["X-School-Id": schoolID],
+            queryItems: [URLQueryItem(name: "teachingAssignmentId", value: assignmentID)]), as: TeacherTaskOptions.self)
+    }
+
+    func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask {
+        guard !schoolID.isEmpty, UUID(uuidString: input.requestId) != nil,
+              UUID(uuidString: input.teachingAssignmentId) != nil else { throw HTTPClientError.invalidResponse }
+        let token = try await authenticationRepository.validAccessToken()
+        let row = try await httpClient.send(APIRequest(path: "teacher-portal/mobile/tasks", method: .post,
+            body: try JSONEncoder().encode(input), bearerToken: token, headers: ["X-School-Id": schoolID]), as: TeacherTask.self)
+        guard row.id == input.requestId, row.teachingAssignment.id == input.teachingAssignmentId else { throw HTTPClientError.invalidResponse }
+        return row
+    }
+
+    func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask {
+        guard !schoolID.isEmpty, UUID(uuidString: taskID) != nil else { throw HTTPClientError.invalidResponse }
+        let token = try await authenticationRepository.validAccessToken()
+        let row = try await httpClient.send(APIRequest(path: "teacher-portal/mobile/tasks/" + taskID, method: .patch,
+            body: try JSONEncoder().encode(input), bearerToken: token, headers: ["X-School-Id": schoolID]), as: TeacherTask.self)
+        guard row.id == taskID else { throw HTTPClientError.invalidResponse }
+        return row
     }
 
     func list(schoolID: String, assignmentID: String) async throws -> [TeacherTask] {
