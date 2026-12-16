@@ -64,6 +64,7 @@ nonisolated enum GuardianContentPayload: Equatable, Sendable {
 
 nonisolated protocol GuardianContentRepository: Sendable {
     func loadContent(feature: GuardianContentFeature, schoolID: String, studentID: String, academicYearID: String) async throws -> GuardianContentPayload
+    func loadTaskResult(schoolID: String, studentID: String, yearID: String, taskID: String) async throws -> GuardianTaskResult
 }
 
 extension GuardianAcademicRemoteRepository: GuardianContentRepository {

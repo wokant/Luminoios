@@ -39,7 +39,13 @@ struct GuardianContentScreen: View {
         switch payload {
         case let .tasks(response):
             ForEach(response.items) { item in
-                GuardianTaskStatusRow(item: item)
+                NavigationLink {
+                    GuardianTaskResultScreen(taskID: item.id) {
+                        try await viewModel.taskResult(userID: userID, schoolID: schoolID, studentID: studentID, yearID: yearID, taskID: item.id)
+                    }
+                } label: {
+                    GuardianTaskStatusRow(item: item)
+                }
             }
         case let .news(response):
             ForEach(response.items) { item in
