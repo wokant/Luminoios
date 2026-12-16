@@ -61,7 +61,33 @@ nonisolated struct TeacherTaskSubmission: Decodable, Equatable, Identifiable, Se
     let grade: Grade?
 }
 
+nonisolated struct TeacherTaskGradeWrite: Encodable, Sendable {
+    let enrollmentId: String
+    let submissionId: String
+    let expectedGradeUpdatedAt: String?
+    let score: String
+    let feedback: String?
+
+    enum CodingKeys: String, CodingKey { case enrollmentId, submissionId, expectedGradeUpdatedAt, score, feedback }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(enrollmentId, forKey: .enrollmentId)
+        try container.encode(submissionId, forKey: .submissionId)
+        try container.encode(expectedGradeUpdatedAt, forKey: .expectedGradeUpdatedAt)
+        try container.encode(score, forKey: .score)
+        try container.encode(feedback, forKey: .feedback)
+    }
+}
+
+nonisolated struct TeacherTaskGradeReceipt: Decodable, Sendable {
+    let id: String
+    let score: String
+    let feedback: String?
+    let updatedAt: String
+}
+
 nonisolated protocol TeacherTasksRepository: Sendable {
+    func grade(schoolID: String, taskID: String, input: TeacherTaskGradeWrite) async throws -> TeacherTaskGradeReceipt
     func submissions(schoolID: String, assignmentID: String, taskID: String) async throws -> [TeacherTaskSubmission]
     func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions
     func create(schoolID: String, input: TeacherTaskCreate) async throws -> TeacherTask
@@ -71,6 +97,8 @@ nonisolated protocol TeacherTasksRepository: Sendable {
 }
 
 extension TeacherTasksRepository {
+    func grade(schoolID: String, taskID: String, input: TeacherTaskGradeWrite) async throws -> TeacherTaskGradeReceipt { throw HTTPClientError.invalidResponse }
+
     func submissions(schoolID: String, assignmentID: String, taskID: String) async throws -> [TeacherTaskSubmission] { throw HTTPClientError.invalidResponse }
 
     func options(schoolID: String, assignmentID: String) async throws -> TeacherTaskOptions { throw HTTPClientError.invalidResponse }
@@ -89,6 +117,14 @@ nonisolated struct TeacherTasksRemoteRepository: TeacherTasksRepository {
         let path = "teacher-portal/mobile/tasks" + (taskID.map { "/" + $0 } ?? "")
         return APIRequest(path: path, method: .get, bearerToken: token, headers: ["X-School-Id": schoolID],
                           queryItems: taskID == nil ? [URLQueryItem(name: "teachingAssignmentId", value: assignmentID)] : [])
+    }
+
+    func grade(schoolID: String, taskID: String, input: TeacherTaskGradeWrite) async throws -> TeacherTaskGradeReceipt {
+        guard !schoolID.isEmpty, UUID(uuidString: taskID) != nil, UUID(uuidString: input.enrollmentId) != nil,
+              UUID(uuidString: input.submissionId) != nil else { throw HTTPClientError.invalidResponse }
+        let token = try await authenticationRepository.validAccessToken()
+        return try await httpClient.send(APIRequest(path: "teacher-portal/mobile/tasks/" + taskID + "/grades", method: .post,
+            body: try JSONEncoder().encode(input), bearerToken: token, headers: ["X-School-Id": schoolID]), as: TeacherTaskGradeReceipt.self)
     }
 
     func submissions(schoolID: String, assignmentID: String, taskID: String) async throws -> [TeacherTaskSubmission] {

@@ -125,7 +125,9 @@ struct TeacherTaskDetailView: View {
             }
         }
         .navigationDestination(isPresented: $showsSubmissions) {
-            TeacherTaskSubmissionsView(model: viewModel.submissions, scope: scope, taskID: taskID)
+            if case let .detail(task) = viewModel.visibleState(for: scope), task.id == taskID {
+                TeacherTaskSubmissionsView(model: viewModel.submissions, scope: scope, taskID: taskID, task: task, grading: viewModel.grading)
+            }
         }
         .navigationDestination(isPresented: $editing) {
             if case let .detail(task) = viewModel.visibleState(for: scope) {

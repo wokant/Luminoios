@@ -1,6 +1,48 @@
 {
   "sourceLanguage" : "es",
   "strings" : {
+    "Recargar calificación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reload grade" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Recargar calificación" } }
+      }
+    },
+    "La calificación cambió. Consulta el estado antes de editar." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The grade changed. Check its status before editing." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La calificación cambió. Consulta el estado antes de editar." } }
+      }
+    },
+    "Calificar entrega" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Grade submission" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Calificar entrega" } }
+      }
+    },
+    "Guardando calificación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Saving grade" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardando calificación" } }
+      }
+    },
+    "Guardar calificación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save grade" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardar calificación" } }
+      }
+    },
+    "Retroalimentación" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Feedback" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Retroalimentación" } }
+      }
+    },
+    "Puntaje" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Score" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Puntaje" } }
+      }
+    },
     "Revisada" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Reviewed" } },

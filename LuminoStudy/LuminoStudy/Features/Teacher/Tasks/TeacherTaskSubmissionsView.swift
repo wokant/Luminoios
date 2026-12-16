@@ -4,6 +4,8 @@ struct TeacherTaskSubmissionsView: View {
     @ObservedObject var model: TeacherTaskSubmissionsViewModel
     let scope: TeacherTasksScope
     let taskID: String
+    var task: TeacherTask? = nil
+    var grading: TeacherTaskGradeViewModel? = nil
     @State private var selectedID: String?
 
     var body: some View {
@@ -24,7 +26,8 @@ struct TeacherTaskSubmissionsView: View {
                     }
                     .navigationDestination(item: $selectedID) { id in
                         if let row = rows.first(where: { $0.id == id }) {
-                            TeacherTaskSubmissionDetailView(submission: row)
+                            TeacherTaskSubmissionDetailView(submission: row, task: task, scope: scope, grading: grading,
+                                onGraded: { model.load(scope, taskID: taskID); selectedID = nil })
                         }
                     }
                 }
@@ -49,6 +52,11 @@ struct TeacherTaskSubmissionsView: View {
 
 struct TeacherTaskSubmissionDetailView: View {
     let submission: TeacherTaskSubmission
+    var task: TeacherTask? = nil
+    var scope: TeacherTasksScope? = nil
+    var grading: TeacherTaskGradeViewModel? = nil
+    var onGraded: () -> Void = {}
+    @State private var showsGrade = false
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -67,6 +75,19 @@ struct TeacherTaskSubmissionDetailView: View {
             }
         }
         .navigationTitle("Detalle de entrega")
+        .toolbar {
+            if let task, !task.academicPeriod.isClosed, task.status == "PUBLISHED", grading != nil {
+                Button("Calificar entrega") { showsGrade = true }
+            }
+        }
+        .navigationDestination(isPresented: $showsGrade) {
+            if let task, let scope, let grading {
+                TeacherTaskGradeView(model: grading, scope: scope, task: task, submission: submission) {
+                    showsGrade = false
+                    if grading.state == .saved { onGraded() }
+                }
+            }
+        }
     }
 }
 
