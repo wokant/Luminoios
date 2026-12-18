@@ -1,9 +1,8 @@
 import SwiftUI
+import Combine
 
 struct ContentView: View {
-    private let messagingRepository: (any MessagingRepository)?
-    private let guardianFinanceRepository: (any GuardianFinanceRepository)?
-    private let publishedReportsRepository: (any PublishedReportsRepository)?
+    @StateObject private var featureRepositories: MobileFeatureRepositories
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
@@ -59,9 +58,7 @@ struct ContentView: View {
             #endif
         }
 
-        messagingRepository = try? MobileAppDependencies.makeMessagingRepository(authenticationRepository: repository)
-        guardianFinanceRepository = try? MobileAppDependencies.makeGuardianFinanceRepository(authenticationRepository: repository)
-        publishedReportsRepository = try? MobileAppDependencies.makePublishedReportsRepository(authenticationRepository: repository)
+        _featureRepositories = StateObject(wrappedValue: MobileFeatureRepositories(authenticationRepository: repository))
         let appRouter = AppRouter(
             authenticationRepository: repository,
             preferenceStore: contextPreferenceStore
@@ -268,9 +265,9 @@ struct ContentView: View {
                 }
             }
         }
-        .environment(\.messagingRepository, messagingRepository)
-        .environment(\.guardianFinanceRepository, guardianFinanceRepository)
-        .environment(\.publishedReportsRepository, publishedReportsRepository)
+        .environment(\.messagingRepository, featureRepositories.messaging)
+        .environment(\.guardianFinanceRepository, featureRepositories.finance)
+        .environment(\.publishedReportsRepository, featureRepositories.reports)
         .environment(\.locale, selectedLanguage.locale)
         .tint(LuminoColors.academicInteraction)
         .animation(.easeInOut(duration: 0.2), value: router.route)
@@ -707,4 +704,18 @@ private struct UnconfiguredTeacherTasksRepository: TeacherTasksRepository {
     func update(schoolID: String, taskID: String, input: TeacherTaskUpdate) async throws -> TeacherTask { throw HTTPClientError.networkUnavailable }
     func list(schoolID: String, assignmentID: String) async throws -> [TeacherTask] { throw HTTPClientError.networkUnavailable }
     func detail(schoolID: String, assignmentID: String, taskID: String) async throws -> TeacherTask { throw HTTPClientError.networkUnavailable }
+}
+
+@MainActor
+final class MobileFeatureRepositories: ObservableObject {
+    let objectWillChange = ObservableObjectPublisher()
+    let messaging: (any MessagingRepository)?
+    let finance: (any GuardianFinanceRepository)?
+    let reports: (any PublishedReportsRepository)?
+
+    init(authenticationRepository: any AuthenticationRepository) {
+        messaging = try? MobileAppDependencies.makeMessagingRepository(authenticationRepository: authenticationRepository)
+        finance = try? MobileAppDependencies.makeGuardianFinanceRepository(authenticationRepository: authenticationRepository)
+        reports = try? MobileAppDependencies.makePublishedReportsRepository(authenticationRepository: authenticationRepository)
+    }
 }
