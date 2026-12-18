@@ -140,6 +140,15 @@ enum MobileAppDependencies {
         return GuardianDashboardRemoteRepository(httpClient: httpClient, authenticationRepository: authenticationRepository)
     }
 
+    static func makeGuardianFinanceRepository(authenticationRepository: any AuthenticationRepository) throws -> any GuardianFinanceRepository {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: configuration, delegate: FinanceRedirectGuard.shared, delegateQueue: nil)
+        let http = URLSessionHTTPClient(configuration: try APIConfiguration.load(), session: session)
+        return RemoteGuardianFinanceRepository(http: http, auth: authenticationRepository)
+    }
+
     static func makePublishedReportsRepository(authenticationRepository: any AuthenticationRepository) throws -> any PublishedReportsRepository {
         let http = URLSessionHTTPClient(configuration: try APIConfiguration.load(), session: nil)
         return RemotePublishedReportsRepository(http: http, auth: authenticationRepository)

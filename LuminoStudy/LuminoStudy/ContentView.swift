@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    private let guardianFinanceRepository: (any GuardianFinanceRepository)?
     private let publishedReportsRepository: (any PublishedReportsRepository)?
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var router: AppRouter
@@ -57,6 +58,7 @@ struct ContentView: View {
             #endif
         }
 
+        guardianFinanceRepository = try? MobileAppDependencies.makeGuardianFinanceRepository(authenticationRepository: repository)
         publishedReportsRepository = try? MobileAppDependencies.makePublishedReportsRepository(authenticationRepository: repository)
         let appRouter = AppRouter(
             authenticationRepository: repository,
@@ -264,6 +266,7 @@ struct ContentView: View {
                 }
             }
         }
+        .environment(\.guardianFinanceRepository, guardianFinanceRepository)
         .environment(\.publishedReportsRepository, publishedReportsRepository)
         .environment(\.locale, selectedLanguage.locale)
         .tint(LuminoColors.academicInteraction)
