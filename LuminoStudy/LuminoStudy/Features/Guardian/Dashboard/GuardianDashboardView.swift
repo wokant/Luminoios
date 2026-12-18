@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GuardianDashboardView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
     let institutionName: String
     let state: GuardianDashboardState
     let onChangeChild: () -> Void
@@ -14,6 +15,7 @@ struct GuardianDashboardView: View {
     var onOpenProgress: (GuardianProgressFeature) -> Void = { _ in }
     var onOpenContent: (GuardianContentFeature) -> Void = { _ in }
     var onOpenNotifications: () -> Void = {}
+    var onOpenReports: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -27,6 +29,9 @@ struct GuardianDashboardView: View {
                     .font(.headline)
                     .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                 dashboardContent
+                Button(action: onOpenReports) {
+                    Label(locale.identifier.lowercased().hasPrefix("en") ? "Published reports" : "Boletines publicados", systemImage: "doc.text")
+                }
                 ContextActionButton(
                     title: "guardian_change_child", systemImage: "person.2",
                     identifier: "guardianChangeChildButton",

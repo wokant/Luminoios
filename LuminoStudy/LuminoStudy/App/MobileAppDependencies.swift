@@ -140,6 +140,11 @@ enum MobileAppDependencies {
         return GuardianDashboardRemoteRepository(httpClient: httpClient, authenticationRepository: authenticationRepository)
     }
 
+    static func makePublishedReportsRepository(authenticationRepository: any AuthenticationRepository) throws -> any PublishedReportsRepository {
+        let http = URLSessionHTTPClient(configuration: try APIConfiguration.load(), session: nil)
+        return RemotePublishedReportsRepository(http: http, auth: authenticationRepository)
+    }
+
     static func makeGuardianAcademicRepository(
         authenticationRepository: any AuthenticationRepository,
         configuration: APIConfiguration? = nil,
