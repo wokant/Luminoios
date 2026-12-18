@@ -276,3 +276,58 @@ nonisolated struct URLSessionHTTPClient: HTTPClient {
         return .http(statusCode: statusCode, error: errorResponse)
     }
 }
+
+
+nonisolated protocol PrivateBinaryHTTPClient: Sendable {
+    func privateBytes(_ request: APIRequest, allowedTypes: Set<String>) async throws -> Data
+}
+
+nonisolated private final class RejectPrivateRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+nonisolated enum PrivateBinaryResponsePolicy {
+    static let maximumBytes = 5 * 1024 * 1024
+
+    static func permits(_ response: HTTPURLResponse, types: Set<String>) -> Bool {
+        guard (200..<300).contains(response.statusCode), let mime = response.mimeType?.lowercased(),
+              types.contains(mime), response.expectedContentLength <= maximumBytes else { return false }
+        return true
+    }
+}
+
+extension URLSessionHTTPClient: PrivateBinaryHTTPClient {
+    func privateBytes(_ request: APIRequest, allowedTypes: Set<String>) async throws -> Data {
+        try Task.checkCancellation()
+        var urlRequest = try makeURLRequest(request)
+        urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
+        urlRequest.httpShouldHandleCookies = false
+        urlRequest.setValue(allowedTypes.sorted().joined(separator: ", "), forHTTPHeaderField: "Accept")
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = configuration.requestTimeout
+        config.timeoutIntervalForResource = configuration.resourceTimeout
+        let privateSession = URLSession(configuration: config, delegate: RejectPrivateRedirects(), delegateQueue: nil)
+        defer { privateSession.invalidateAndCancel() }
+        let (stream, response) = try await privateSession.bytes(for: urlRequest)
+        guard let http = response as? HTTPURLResponse,
+              PrivateBinaryResponsePolicy.permits(http, types: allowedTypes) else { throw HTTPClientError.invalidResponse }
+        var bytes = Data()
+        for try await byte in stream {
+            try Task.checkCancellation()
+            guard bytes.count < PrivateBinaryResponsePolicy.maximumBytes else {
+                bytes.resetBytes(in: 0..<bytes.count)
+                throw HTTPClientError.invalidResponse
+            }
+            bytes.append(byte)
+        }
+        guard !bytes.isEmpty else { throw HTTPClientError.invalidResponse }
+        return bytes
+    }
+}

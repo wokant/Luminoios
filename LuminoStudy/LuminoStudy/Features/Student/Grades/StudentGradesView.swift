@@ -5,21 +5,31 @@ struct StudentGradesView: View {
     @Environment(\.locale) private var locale
     @ObservedObject var viewModel: StudentGradesViewModel
     let context: StudentDashboardContext
+    let reportUserID: String?
     let onPeriodSelectionChange: ((String) -> Void)?
     @State private var selectedPeriodId = ""
 
     init(
         viewModel: StudentGradesViewModel,
         context: StudentDashboardContext,
+        reportUserID: String? = nil,
         onPeriodSelectionChange: ((String) -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.context = context
+        self.reportUserID = reportUserID
         self.onPeriodSelectionChange = onPeriodSelectionChange
     }
 
     var body: some View {
-        Group {
+        VStack {
+            if let reportUserID {
+                NavigationLink(copy("Boletines publicados", "Published reports")) {
+                    PublishedReportsScreen(schoolID: context.schoolId, userID: reportUserID, audience: .student)
+                }
+                .padding()
+            }
+            Group {
             switch viewModel.state {
             case .idle, .loading:
                 loadingState
@@ -29,6 +39,7 @@ struct StudentGradesView: View {
                 emptyState(grades)
             case .failure(let failure):
                 failureState(failure)
+            }
             }
         }
         .background(LuminoColors.canvas(for: colorScheme))

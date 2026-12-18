@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    private let publishedReportsRepository: (any PublishedReportsRepository)?
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var router: AppRouter
     @StateObject private var loginViewModel: LoginViewModel
@@ -56,6 +57,7 @@ struct ContentView: View {
             #endif
         }
 
+        publishedReportsRepository = try? MobileAppDependencies.makePublishedReportsRepository(authenticationRepository: repository)
         let appRouter = AppRouter(
             authenticationRepository: repository,
             preferenceStore: contextPreferenceStore
@@ -262,6 +264,7 @@ struct ContentView: View {
                 }
             }
         }
+        .environment(\.publishedReportsRepository, publishedReportsRepository)
         .environment(\.locale, selectedLanguage.locale)
         .tint(LuminoColors.academicInteraction)
         .animation(.easeInOut(duration: 0.2), value: router.route)

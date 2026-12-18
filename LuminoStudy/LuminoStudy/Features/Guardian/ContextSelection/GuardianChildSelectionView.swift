@@ -42,6 +42,9 @@ struct GuardianChildSelectionView: View {
                         assignmentID: assignmentID,
                         academicYearID: yearID
                     )
+                case let .reports(studentID):
+                    PublishedReportsScreen(schoolID: router.activeContext?.schoolID ?? "",
+                        userID: router.snapshot?.profile.id ?? "", audience: .guardian(studentID: studentID))
                 case .notifications:
                     GuardianNotificationsScreen(model: notificationsViewModel, userID: router.snapshot?.profile.id ?? "",
                         schoolID: router.activeContext?.schoolID ?? "")
@@ -137,7 +140,8 @@ struct GuardianChildSelectionView: View {
                     guard let yearID = dashboardViewModel.currentAcademicYearID else { return }
                     destination = .content(feature, selectedChildID, yearID)
                 },
-                onOpenNotifications: { destination = .notifications }
+                onOpenNotifications: { destination = .notifications },
+                onOpenReports: { destination = .reports(selectedChildID) }
             )
         } else {
             GuardianChildSelectionScreenContent(
@@ -202,6 +206,7 @@ private enum GuardianAcademicDestination: Hashable {
     case progress(GuardianProgressFeature, String, String)
     case content(GuardianContentFeature, String, String)
     case notifications
+    case reports(String)
 }
 
 struct GuardianChildSelectionScreenContent: View {

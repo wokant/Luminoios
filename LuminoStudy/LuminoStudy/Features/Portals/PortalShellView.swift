@@ -337,6 +337,7 @@ private struct PortalTabNavigationStack: View {
                             schoolId: context.schoolID,
                             offlineSelectionHint: context
                         ),
+                        reportUserID: router.snapshot?.profile.id,
                         onPeriodSelectionChange: { selectedGradesPeriodID = $0 }
                     )
                     .onAppear { isGradesDestinationActive = true }
