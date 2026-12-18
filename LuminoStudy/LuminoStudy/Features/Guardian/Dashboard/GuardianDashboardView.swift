@@ -17,6 +17,7 @@ struct GuardianDashboardView: View {
     var onOpenNotifications: () -> Void = {}
     var onOpenReports: () -> Void = {}
     var onOpenFinance: () -> Void = {}
+    var onOpenMessages: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -30,6 +31,9 @@ struct GuardianDashboardView: View {
                     .font(.headline)
                     .foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
                 dashboardContent
+                Button(action: onOpenMessages) {
+                    Label(locale.identifier.lowercased().hasPrefix("en") ? "Messages" : "Mensajes", systemImage: "bubble.left.and.bubble.right")
+                }
                 Button(action: onOpenFinance) {
                     Label(locale.identifier.lowercased().hasPrefix("en") ? "Finances" : "Finanzas", systemImage: "banknote")
                 }

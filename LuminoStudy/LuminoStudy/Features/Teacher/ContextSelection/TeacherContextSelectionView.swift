@@ -7,6 +7,7 @@ struct TeacherContextSelectionView: View {
     @ObservedObject var tasksViewModel: TeacherTasksViewModel
     @ObservedObject var gradesViewModel: TeacherGradesViewModel
     @ObservedObject var academicViewModel: TeacherStudentsScheduleViewModel
+    @State private var showsMessages = false
     @State private var showsTasks = false
     @State private var showsGrades = false
     @State private var showsAttendance = false
@@ -37,6 +38,14 @@ struct TeacherContextSelectionView: View {
                     contextGeneration: router.contextGeneration
                 ))
             }
+        }
+        .toolbar {
+            if !router.isOfflinePortal && !router.requiresOnlineRevalidation {
+                Button { showsMessages = true } label: { Label("Mensajes", systemImage: "bubble.left.and.bubble.right") }
+            }
+        }
+        .navigationDestination(isPresented: $showsMessages) {
+            MessagingScreen(role: .teacher, school: router.activeContext?.schoolID ?? "", user: router.snapshot?.profile.id ?? "")
         }
         .navigationDestination(isPresented: $showsAttendance) {
             if case let .content(assignments, selectedID) = viewModel.visibleState(

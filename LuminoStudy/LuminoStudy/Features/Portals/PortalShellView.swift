@@ -343,6 +343,8 @@ private struct PortalTabNavigationStack: View {
                     .onAppear { isGradesDestinationActive = true }
                     .onDisappear { isGradesDestinationActive = false }
                     .toolbar { contextToolbar }
+                } else if destination == .messages, role == .student, let context = router.activeContext, !router.isOfflinePortal {
+                    MessagingScreen(role: .student, school: context.schoolID, user: router.snapshot?.profile.id ?? "")
                 } else if destination == .attendance, role == .student, let context = router.activeContext {
                     StudentAttendanceView(
                         viewModel: studentAcademicViewModels.attendance,
