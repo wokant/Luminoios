@@ -3,6 +3,8 @@ import Foundation
 nonisolated struct GuardianAcademicSubject: Decodable, Equatable, Identifiable, Sendable {
     let assignmentID: String
     let subjectID: String
+    var iconKey: String? = nil
+    var colorKey: String? = nil
     let name: String
     let code: String?
     var id: String { assignmentID }
@@ -10,6 +12,7 @@ nonisolated struct GuardianAcademicSubject: Decodable, Equatable, Identifiable, 
     enum CodingKeys: String, CodingKey {
         case assignmentID = "assignmentId"
         case subjectID = "subjectId"
+        case iconKey, colorKey
         case name
         case code
     }
@@ -28,6 +31,8 @@ nonisolated struct GuardianAcademicSubjectDetail: Decodable, Equatable, Sendable
     let academicYearID: String
     let assignmentID: String
     let subjectID: String
+    var iconKey: String? = nil
+    var colorKey: String? = nil
     let name: String
     let code: String?
     let schedule: [GuardianAcademicSubjectSchedule]
@@ -37,6 +42,7 @@ nonisolated struct GuardianAcademicSubjectDetail: Decodable, Equatable, Sendable
         case academicYearID = "academicYearId"
         case assignmentID = "assignmentId"
         case subjectID = "subjectId"
+        case iconKey, colorKey
         case name
         case code
         case schedule
@@ -88,6 +94,8 @@ nonisolated struct GuardianAcademicScheduleItem: Decodable, Equatable, Identifia
 }
 
 nonisolated struct GuardianAcademicScheduleSubject: Decodable, Equatable, Sendable {
+    var iconKey: String? = nil
+    var colorKey: String? = nil
     let name: String
 }
 

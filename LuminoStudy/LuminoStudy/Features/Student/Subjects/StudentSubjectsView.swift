@@ -41,14 +41,17 @@ struct StudentSubjectsView: View {
                     Button {
                         selectedAssignmentId = subject.assignmentId
                     } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(subject.name).font(.headline).foregroundStyle(LuminoColors.primaryText(for: colorScheme))
-                            if !subject.teacherFirstName.isEmpty || !subject.teacherLastName.isEmpty {
-                                Text("\(subject.teacherFirstName) \(subject.teacherLastName)")
-                                    .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                        HStack(spacing: 12) {
+                            SubjectVisualBadge(iconKey: subject.iconKey, colorKey: subject.colorKey)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(subject.name).font(.headline).foregroundStyle(LuminoColors.primaryText(for: colorScheme))
+                                if !subject.teacherFirstName.isEmpty || !subject.teacherLastName.isEmpty {
+                                    Text("\(subject.teacherFirstName) \(subject.teacherLastName)")
+                                        .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                                }
+                                Text("\(subject.classroomName) · \(subject.academicYearName)")
+                                    .font(.caption).foregroundStyle(LuminoColors.mutedText(for: colorScheme))
                             }
-                            Text("\(subject.classroomName) · \(subject.academicYearName)")
-                                .font(.caption).foregroundStyle(LuminoColors.mutedText(for: colorScheme))
                         }
                         .padding(.vertical, 5)
                     }

@@ -8,6 +8,8 @@ nonisolated struct StudentDashboardSubject: Equatable, Sendable {
     let teacherFirstName: String
     let teacherLastName: String
     let academicYearName: String
+    var iconKey: String? = nil
+    var colorKey: String? = nil
 }
 
 nonisolated struct StudentSubjectDetail: Equatable, Sendable {

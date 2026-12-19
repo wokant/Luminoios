@@ -23,6 +23,7 @@ struct GuardianScheduleScreen: View {
                 case let .content(items):
                     ForEach(items) { item in
                         VStack(alignment: .leading, spacing: 6) {
+                            SubjectVisualBadge(iconKey: item.subject.iconKey, colorKey: item.subject.colorKey)
                             Text(item.subject.name).font(.headline)
                             Text("\(StudentDashboardFormatting.weekdayName(Double(item.dayOfWeek), locale: locale)) · \(formattedTime(item.startsAt))–\(formattedTime(item.endsAt))")
                                 .foregroundStyle(.secondary)
