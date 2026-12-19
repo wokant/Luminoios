@@ -79,6 +79,8 @@ nonisolated struct StudentDashboardScheduleEntry: Equatable, Sendable {
     let subjectName: String
     let teacherFirstName: String
     let teacherLastName: String
+    var iconKey: String? = nil
+    var colorKey: String? = nil
 }
 
 nonisolated struct StudentDashboardTask: Equatable, Sendable {

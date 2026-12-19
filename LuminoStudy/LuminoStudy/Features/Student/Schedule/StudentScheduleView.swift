@@ -66,7 +66,10 @@ struct StudentScheduleView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("\(StudentDashboardFormatting.timeOrDateTime(entry.startsAt, locale: locale, includeDate: false)) – \(StudentDashboardFormatting.timeOrDateTime(entry.endsAt, locale: locale, includeDate: false))")
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
-                                Text(entry.subjectName).font(.headline).fixedSize(horizontal: false, vertical: true)
+                                HStack {
+                                    SubjectVisualBadge(iconKey: entry.iconKey, colorKey: entry.colorKey)
+                                    Text(entry.subjectName).font(.headline).fixedSize(horizontal: false, vertical: true)
+                                }
                                 if !entry.teacherFirstName.isEmpty || !entry.teacherLastName.isEmpty {
                                     Text("\(entry.teacherFirstName) \(entry.teacherLastName)")
                                         .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))

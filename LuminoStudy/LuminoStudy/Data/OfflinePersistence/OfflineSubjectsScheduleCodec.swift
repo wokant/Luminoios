@@ -15,6 +15,8 @@ nonisolated struct OfflineSubjectSnapshotItem: Codable, Sendable {
     let classroom: OfflineClassroomSnapshot
     let classroomId: String
     let academicYear: OfflineAcademicYearSnapshot
+    var iconKey: String? = nil
+    var colorKey: String? = nil
 }
 
 nonisolated struct OfflineClassroomSnapshot: Codable, Sendable {
@@ -46,6 +48,8 @@ nonisolated struct OfflineScheduleSnapshotItem: Codable, Sendable {
 nonisolated struct OfflineScheduleSubjectSnapshot: Codable, Sendable {
     let id: String
     let name: String
+    var iconKey: String? = nil
+    var colorKey: String? = nil
 }
 
 nonisolated enum OfflineSubjectsScheduleCodec {
@@ -71,7 +75,8 @@ nonisolated enum OfflineSubjectsScheduleCodec {
                 academicYear: OfflineAcademicYearSnapshot(
                     id: value.academicYear.id,
                     name: try bounded(value.academicYear.name, maximumCharacters: 30, maximumUTF8Bytes: 120)
-                )
+                ),
+                iconKey: visualIcon(value.iconKey), colorKey: visualColor(value.colorKey)
             )
         }
         return try encode(OfflineSubjectsSnapshot(version: schemaVersion, items: items))
@@ -92,7 +97,8 @@ nonisolated enum OfflineSubjectsScheduleCodec {
                 classroomName: try bounded(item.classroom.name, maximumCharacters: 100, maximumUTF8Bytes: 400),
                 teacherFirstName: "",
                 teacherLastName: "",
-                academicYearName: try bounded(item.academicYear.name, maximumCharacters: 30, maximumUTF8Bytes: 120)
+                academicYearName: try bounded(item.academicYear.name, maximumCharacters: 30, maximumUTF8Bytes: 120),
+                iconKey: visualIcon(item.iconKey), colorKey: visualColor(item.colorKey)
             )
         }
     }
@@ -112,7 +118,8 @@ nonisolated enum OfflineSubjectsScheduleCodec {
                 teachingAssignmentId: value.teachingAssignment.id,
                 subject: OfflineScheduleSubjectSnapshot(
                     id: value.teachingAssignment.subject.id,
-                    name: try bounded(value.teachingAssignment.subject.name, maximumCharacters: 120, maximumUTF8Bytes: 480)
+                    name: try bounded(value.teachingAssignment.subject.name, maximumCharacters: 120, maximumUTF8Bytes: 480),
+                    iconKey: visualIcon(value.teachingAssignment.subject.iconKey), colorKey: visualColor(value.teachingAssignment.subject.colorKey)
                 )
             )
         }
@@ -135,9 +142,20 @@ nonisolated enum OfflineSubjectsScheduleCodec {
                 classroomName: "",
                 subjectName: try bounded(item.subject.name, maximumCharacters: 120, maximumUTF8Bytes: 480),
                 teacherFirstName: "",
-                teacherLastName: ""
+                teacherLastName: "",
+                iconKey: visualIcon(item.subject.iconKey), colorKey: visualColor(item.subject.colorKey)
             )
         }
+    }
+
+    private static func visualIcon(_ value: String?) -> String? {
+        guard let value, ["book-open", "calculator", "flask", "globe", "music", "palette", "code", "dumbbell", "leaf"].contains(value) else { return nil }
+        return value
+    }
+
+    private static func visualColor(_ value: String?) -> String? {
+        guard let value, ["slate", "blue", "teal", "violet", "amber", "rose", "green"].contains(value) else { return nil }
+        return value
     }
 
     /// Prisma SQL TIME is serialized by the confirmed synthetic Backend as an ISO

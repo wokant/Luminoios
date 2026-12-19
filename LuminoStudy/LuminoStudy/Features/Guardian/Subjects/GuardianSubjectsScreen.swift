@@ -24,6 +24,7 @@ struct GuardianSubjectsScreen: View {
                     ForEach(subjects) { subject in
                         Button { onOpenSubject(subject) } label: {
                             VStack(alignment: .leading, spacing: 4) {
+                                SubjectVisualBadge(iconKey: subject.iconKey, colorKey: subject.colorKey)
                                 Text(subject.name).font(.headline)
                                 if let code = subject.code { Text(code).foregroundStyle(.secondary) }
                             }

@@ -15,6 +15,8 @@ nonisolated struct ApiStudentSubjectResponseDto: Decodable, Sendable {
     let classroomId: String
     let teacher: ApiStudentTeacherUserDto
     let academicYear: ApiStudentSubjectAcademicYearDto
+    var iconKey: String? = nil
+    var colorKey: String? = nil
 }
 nonisolated struct ApiStudentSubjectDetailDto: Decodable, Sendable {
     let id: String

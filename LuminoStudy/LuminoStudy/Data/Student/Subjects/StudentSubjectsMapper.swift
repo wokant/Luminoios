@@ -28,7 +28,8 @@ nonisolated enum StudentSubjectsMapper {
             classroomName: subject.classroom.name,
             teacherFirstName: subject.teacher.firstName,
             teacherLastName: subject.teacher.lastName,
-            academicYearName: subject.academicYear.name
+            academicYearName: subject.academicYear.name,
+            iconKey: subject.iconKey, colorKey: subject.colorKey
         )
     }
 }
