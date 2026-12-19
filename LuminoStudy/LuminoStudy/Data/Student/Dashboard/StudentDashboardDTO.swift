@@ -14,6 +14,7 @@ nonisolated struct ApiStudentClassroomDto: Decodable, Sendable {
     let teachingAssignments: [ApiStudentClassroomAssignmentDto]
 }
 nonisolated struct ApiStudentDashboardResponseDto: Decodable, Sendable {
+    let news: [StudentDashboardNews]?
     let student: ApiStudentProfileDto
     let enrollments: [ApiStudentEnrollmentDto]
     let subjects: [ApiStudentDashboardSubjectDto]

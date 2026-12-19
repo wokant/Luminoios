@@ -102,6 +102,28 @@ struct GuardianDashboardView: View {
     private func summary(_ dashboard: GuardianMobileDashboard) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             studentCard(dashboard.student.displayName)
+            if let subjects = dashboard.subjects, !subjects.isEmpty {
+                Text(locale.identifier.lowercased().hasPrefix("en") ? "Subjects" : "Asignaturas").font(.headline)
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(subjects) { subject in
+                            Button(subject.name, action: onOpenSubjects).buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+            if let news = dashboard.news, !news.isEmpty {
+                Text(locale.identifier.lowercased().hasPrefix("en") ? "News" : "Noticias").font(.headline)
+                ForEach(news) { item in
+                    VStack(alignment: .leading) {
+                        Text(item.title).font(.subheadline.weight(.semibold))
+                        Text(item.content).font(.caption)
+                        if let date = item.publishedAt {
+                            Text(StudentDashboardFormatting.dateOrDateTime(date, locale: locale)).font(.caption)
+                        }
+                    }
+                }
+            }
             if let enrollment = dashboard.enrollment {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("guardian_dashboard_academic_context")

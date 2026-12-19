@@ -40,9 +40,21 @@ struct StudentDashboardContentView: View {
                 }
                 debugRefreshControl
                 academicModuleLinks
-                StudentDashboardEnrollmentSection(enrollments: dashboard.enrollments)
                 StudentDashboardGradeSummarySection(summaries: dashboard.gradeSummaries)
                 StudentDashboardSubjectsSection(subjects: dashboard.subjects)
+                if !dashboard.news.isEmpty {
+                    StudentDashboardSectionCard(title: locale.identifier.lowercased().hasPrefix("en") ? "News" : "Noticias", symbol: "newspaper", identifier: "studentDashboardNews") {
+                        ForEach(dashboard.news) { item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).font(.headline)
+                                Text(item.content).font(.subheadline)
+                                if let date = item.publishedAt {
+                                    Text(StudentDashboardFormatting.dateOrDateTime(date, locale: locale)).font(.caption)
+                                }
+                            }
+                        }
+                    }
+                }
                 StudentDashboardScheduleSection(entries: dashboard.schedule)
                 StudentDashboardTasksSection(tasks: dashboard.tasks)
                 StudentDashboardEventsSection(events: dashboard.events)

@@ -48,6 +48,8 @@ nonisolated struct GuardianMobileDashboard: Decodable, Equatable, Sendable {
     let student: GuardianDashboardStudent
     let enrollment: GuardianDashboardEnrollment?
     let summary: [GuardianDashboardPeriodSummary]
+    var subjects: [GuardianAcademicSubject]? = nil
+    var news: [GuardianNewsItem]? = nil
 }
 
 nonisolated protocol GuardianDashboardRepository: Sendable {

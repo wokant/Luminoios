@@ -1,5 +1,12 @@
 import Foundation
 
+nonisolated struct StudentDashboardNews: Decodable, Equatable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let content: String
+    let publishedAt: String?
+}
+
 nonisolated struct StudentDashboard: Equatable, Sendable {
     let student: StudentDashboardProfile
     let enrollments: [StudentDashboardEnrollment]
@@ -9,6 +16,7 @@ nonisolated struct StudentDashboard: Equatable, Sendable {
     let events: [StudentDashboardEvent]
     let grades: [StudentDashboardGrade]
     let gradeSummaries: [StudentDashboardGradeSummary]
+    let news: [StudentDashboardNews]
     let isPartialOfflineSnapshot: Bool
     let offlineSnapshotUpdatedAt: Date?
     let offlineSnapshotIsFresh: Bool?
@@ -22,6 +30,7 @@ nonisolated struct StudentDashboard: Equatable, Sendable {
         events: [StudentDashboardEvent],
         grades: [StudentDashboardGrade],
         gradeSummaries: [StudentDashboardGradeSummary],
+        news: [StudentDashboardNews] = [],
         isPartialOfflineSnapshot: Bool = false,
         offlineSnapshotUpdatedAt: Date? = nil,
         offlineSnapshotIsFresh: Bool? = nil
@@ -34,6 +43,7 @@ nonisolated struct StudentDashboard: Equatable, Sendable {
         self.events = events
         self.grades = grades
         self.gradeSummaries = gradeSummaries
+        self.news = news
         self.isPartialOfflineSnapshot = isPartialOfflineSnapshot
         self.offlineSnapshotUpdatedAt = offlineSnapshotUpdatedAt
         self.offlineSnapshotIsFresh = offlineSnapshotIsFresh

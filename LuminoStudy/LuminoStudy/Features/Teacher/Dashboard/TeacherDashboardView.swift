@@ -13,33 +13,59 @@ struct TeacherDashboardView: View {
         List {
             Section("Asignación activa") {
                 Text(content.selected.subject.name).font(.headline)
-                Text(content.selected.classroom.name)
-                Text(content.selected.academicYear.name).foregroundStyle(.secondary)
+                Text("\(content.selected.classroom.name) · \(content.selected.academicYear.name)")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 Button("Cambiar asignación", action: onChangeAssignment)
             }
             Section("Consulta académica") {
-                Button("Estudiantes autorizados") { onOpen(.students) }
                 Button("Horario de clases") { onOpen(.schedule) }
+                Button("Estudiantes autorizados") { onOpen(.students) }
                 Button("Tareas docentes", action: onTasks)
                 Button("Calificaciones docentes", action: onGrades)
                 Button("Asistencia docente", action: onAttendance)
             }
-            Section("Cursos y asignaturas") {
-                ForEach(content.assignments) { assignment in
-                    Button {
-                        onSelect(assignment.id)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(assignment.subject.name)
-                            Text(assignment.classroom.name).font(.subheadline).foregroundStyle(.secondary)
+            Section("Asignaturas y grupos") {
+                ForEach(subjectGroups, id: \.id) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(group.name).font(.headline)
+                        ForEach(group.assignments) { assignment in
+                            Button {
+                                onSelect(assignment.id)
+                            } label: {
+                                HStack {
+                                    Text("\(assignment.classroom.name) · \(assignment.academicYear.name)")
+                                    Spacer()
+                                    if assignment.id == content.selected.id {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                            .accessibilityAddTraits(assignment.id == content.selected.id ? .isSelected : [])
                         }
                     }
-                    .accessibilityAddTraits(assignment.id == content.selected.id ? .isSelected : [])
                 }
             }
         }
         .navigationTitle("Inicio docente")
     }
+    private struct SubjectGroup {
+        let id: String
+        let name: String
+        var assignments: [TeacherAssignment]
+    }
+
+    private var subjectGroups: [SubjectGroup] {
+        var groups: [SubjectGroup] = []
+        for assignment in content.assignments {
+            if let index = groups.firstIndex(where: { $0.id == assignment.subject.id }) {
+                groups[index].assignments.append(assignment)
+            } else {
+                groups.append(SubjectGroup(id: assignment.subject.id, name: assignment.subject.name, assignments: [assignment]))
+            }
+        }
+        return groups
+    }
+
 }
 
 #if DEBUG
