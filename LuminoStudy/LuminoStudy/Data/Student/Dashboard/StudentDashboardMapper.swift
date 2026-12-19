@@ -85,7 +85,8 @@ nonisolated enum StudentDashboardMapper {
                     period: $0.period,
                     weightedAverage: $0.weightedAverage
                 )
-            }
+            },
+            news: response.news ?? []
         )
     }
     static func mapSubject(_ subject: ApiStudentDashboardSubjectDto) -> StudentDashboardSubject {

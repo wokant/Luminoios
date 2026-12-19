@@ -145,18 +145,23 @@ struct StudentDashboardSubjectsSection: View {
             if subjects.isEmpty {
                 emptyText("No hay asignaturas disponibles.")
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(subjects.enumerated()), id: \.offset) { index, subject in
-                        if index > 0 { Divider() }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(subject.name).font(.headline).fixedSize(horizontal: false, vertical: true)
-                            Text("\(subject.teacherFirstName) \(subject.teacherLastName)")
-                                .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme)).fixedSize(horizontal: false, vertical: true)
-                            Text("\(subject.classroomName) · \(subject.academicYearName)")
-                                .font(.caption).foregroundStyle(LuminoColors.mutedText(for: colorScheme)).fixedSize(horizontal: false, vertical: true)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(subjects.enumerated()), id: \.offset) { _, subject in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(subject.name).font(.headline)
+                                Text("\(subject.teacherFirstName) \(subject.teacherLastName)")
+                                    .font(.subheadline).foregroundStyle(LuminoColors.secondaryText(for: colorScheme))
+                                Text("\(subject.classroomName) · \(subject.academicYearName)")
+                                    .font(.caption).foregroundStyle(LuminoColors.mutedText(for: colorScheme))
+                            }
+                            .padding(12)
+                            .frame(width: 180, alignment: .leading)
+                            .background(LuminoColors.selectedSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
                 }
+                .scrollIndicators(.visible)
             }
         }
     }

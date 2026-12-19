@@ -108,6 +108,13 @@ struct GuardianChildSelectionView: View {
            context.children.contains(where: { $0.studentID == selectedChildID }),
            let profileID = router.snapshot?.profile.id,
            let activeContext = router.activeContext {
+            let dashboardState = dashboardViewModel.visibleState(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID)
+            let yearID: String = {
+                switch dashboardState {
+                case let .content(dashboard), let .empty(dashboard): dashboard.enrollment?.academicYear.id ?? ""
+                default: ""
+                }
+            }()
             GuardianDashboardView(
                 institutionName: context.institution.name,
                 state: dashboardViewModel.visibleState(profileID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID),
@@ -129,6 +136,8 @@ struct GuardianChildSelectionView: View {
                 onChangeInstitution: router.showInstitutionSelection,
                 onChangeRole: router.showRoleSelection,
                 onLogout: router.logout,
+                tasksState: tasksViewModel.visibleState(userID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID, yearID: yearID),
+                eventsState: eventsViewModel.visibleState(userID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID, yearID: yearID),
                 onOpenSubjects: {
                     guard let yearID = dashboardViewModel.currentAcademicYearID else { return }
                     destination = .subjects(selectedChildID, yearID)
@@ -150,6 +159,11 @@ struct GuardianChildSelectionView: View {
                 onOpenFinance: { destination = .finance(selectedChildID) },
                 onOpenMessages: { destination = .messages(selectedChildID) }
             )
+            .task(id: "\(profileID)|\(activeContext.schoolID)|\(selectedChildID)|\(yearID)") {
+                guard !yearID.isEmpty else { return }
+                tasksViewModel.load(userID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID, yearID: yearID)
+                eventsViewModel.load(userID: profileID, schoolID: activeContext.schoolID, studentID: selectedChildID, yearID: yearID)
+            }
         } else {
             GuardianChildSelectionScreenContent(
                 institutionName: router.selectedInstitution?.school.name,
