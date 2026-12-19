@@ -232,6 +232,7 @@ private struct TeacherAssignmentList: View {
                         onSelect(assignment.id)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
+                            SubjectVisualBadge(iconKey: assignment.subject.iconKey, colorKey: assignment.subject.colorKey)
                             Text(assignment.subject.name).font(.headline)
                             Text("\(assignment.classroom.name) · \(assignment.academicYear.name)")
                                 .font(.subheadline)

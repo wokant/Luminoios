@@ -4,6 +4,8 @@ nonisolated struct TeacherAssignment: Decodable, Equatable, Identifiable, Sendab
     nonisolated struct Reference: Decodable, Equatable, Sendable {
         let id: String
         let name: String
+        var iconKey: String? = nil
+        var colorKey: String? = nil
     }
 
     let id: String
