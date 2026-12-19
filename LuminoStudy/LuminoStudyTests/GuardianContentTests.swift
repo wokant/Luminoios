@@ -22,6 +22,30 @@ struct GuardianContentTests {
         await Task.yield()
         #expect(model.state == .idle)
     }
+    @Test
+    func eventSummaryRejectsPreviousChildAndYear() async {
+        let repository = SuspendedGuardianContentRepository()
+        let model = GuardianEventsViewModel(repository: repository)
+        model.load(userID: "guardian", schoolID: "school", studentID: "a", yearID: "old")
+        await repository.waitForRequest("a")
+        model.load(userID: "guardian", schoolID: "school", studentID: "b", yearID: "current")
+        await repository.waitForRequest("b")
+        let current = GuardianContentPayload.events(GuardianContentResponse(
+            studentId: "b", academicYearId: "current",
+            items: [GuardianEventItem(id: "event-b", title: "Synthetic B", description: nil,
+                                      startsAt: "2026-01-01", endsAt: "2026-01-02", location: nil)]
+        ))
+        await repository.complete("b", with: current)
+        for await state in model.$state.values { if state == .content(current) { break } }
+        await repository.complete("a", with: .events(GuardianContentResponse(studentId: "a", academicYearId: "old", items: [])))
+        for _ in 0..<100 { await Task.yield() }
+        #expect(model.visibleState(userID: "guardian", schoolID: "school", studentID: "b", yearID: "current") == .content(current))
+        #expect(model.visibleState(userID: "guardian", schoolID: "school", studentID: "a", yearID: "old") == .idle)
+        #expect(model.visibleState(userID: "guardian", schoolID: "school", studentID: "b", yearID: "old") == .idle)
+        model.clear()
+        #expect(model.state == .idle)
+    }
+
 }
 
 private struct WrongGuardianContentRepository: GuardianContentRepository {

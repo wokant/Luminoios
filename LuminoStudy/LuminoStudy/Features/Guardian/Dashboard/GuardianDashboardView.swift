@@ -10,6 +10,8 @@ struct GuardianDashboardView: View {
     let onChangeInstitution: () -> Void
     let onChangeRole: () -> Void
     let onLogout: () -> Void
+    var tasksState: GuardianContentState = .idle
+    var eventsState: GuardianContentState = .idle
     var onOpenSubjects: () -> Void = {}
     var onOpenSchedule: () -> Void = {}
     var onOpenProgress: (GuardianProgressFeature) -> Void = { _ in }
@@ -99,6 +101,40 @@ struct GuardianDashboardView: View {
         }
     }
 
+    private var isEnglish: Bool { locale.identifier.lowercased().hasPrefix("en") }
+
+    @ViewBuilder
+    private var contentSummary: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(isEnglish ? "Tasks" : "Tareas").font(.headline)
+            switch tasksState {
+            case let .content(.tasks(response)):
+                ForEach(Array(response.items.prefix(3))) { item in
+                    VStack(alignment: .leading) {
+                        Text(item.title).font(.subheadline.weight(.semibold))
+                        Text(item.subjectName).font(.caption)
+                    }
+                }
+            case .loading, .idle: ProgressView()
+            case .empty: Text(isEnglish ? "No tasks" : "Sin tareas").font(.caption)
+            default: Text(isEnglish ? "Tasks unavailable" : "Tareas no disponibles").font(.caption)
+            }
+            Text(isEnglish ? "Events" : "Eventos").font(.headline)
+            switch eventsState {
+            case let .content(.events(response)):
+                ForEach(Array(response.items.prefix(3))) { item in
+                    VStack(alignment: .leading) {
+                        Text(item.title).font(.subheadline.weight(.semibold))
+                        Text(StudentDashboardFormatting.dateOrDateTime(item.startsAt, locale: locale)).font(.caption)
+                    }
+                }
+            case .loading, .idle: ProgressView()
+            case .empty: Text(isEnglish ? "No events" : "Sin eventos").font(.caption)
+            default: Text(isEnglish ? "Events unavailable" : "Eventos no disponibles").font(.caption)
+            }
+        }
+    }
+
     private func summary(_ dashboard: GuardianMobileDashboard) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             studentCard(dashboard.student.displayName)
@@ -124,6 +160,7 @@ struct GuardianDashboardView: View {
                     }
                 }
             }
+            contentSummary
             if let enrollment = dashboard.enrollment {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("guardian_dashboard_academic_context")
