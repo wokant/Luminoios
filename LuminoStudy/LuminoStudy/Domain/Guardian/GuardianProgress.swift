@@ -103,7 +103,7 @@ extension GuardianProgressFeature {
     var icon: String {
         switch self {
         case .grades: "list.number"
-        case .attendance: "checkmark.calendar"
+        case .attendance: "calendar.badge.checkmark"
         case .progress: "chart.bar"
         }
     }
