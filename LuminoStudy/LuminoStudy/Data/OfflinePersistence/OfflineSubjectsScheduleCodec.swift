@@ -149,12 +149,12 @@ nonisolated enum OfflineSubjectsScheduleCodec {
     }
 
     private static func visualIcon(_ value: String?) -> String? {
-        guard let value, ["book-open", "calculator", "flask", "globe", "music", "palette", "code", "dumbbell", "leaf"].contains(value) else { return nil }
+        guard let value, ["book-open", "calculator", "flask", "globe", "music", "palette", "code", "dumbbell", "leaf", "monitor"].contains(value) else { return nil }
         return value
     }
 
     private static func visualColor(_ value: String?) -> String? {
-        guard let value, ["slate", "blue", "teal", "violet", "amber", "rose", "green"].contains(value) else { return nil }
+        guard let value, ["slate", "blue", "teal", "violet", "amber", "rose", "green", "yellow", "indigo"].contains(value) else { return nil }
         return value
     }
 

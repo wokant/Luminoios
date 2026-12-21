@@ -523,7 +523,9 @@ struct OfflinePersistenceTests {
         ) == fixture.scope.filters)
     }
 
-    @Test func subjectsSnapshotContainsOnlyTheApprovedAllowlist() throws {
+    @Test(arguments: ["monitor", "leaf", "unknown-icon", nil] as [String?],
+          ["yellow", "indigo", "green", "unknown-color", nil] as [String?])
+    func subjectsSnapshotContainsOnlyTheApprovedAllowlist(iconKey: String?, colorKey: String?) throws {
         let response = ApiStudentSubjectResponseDto(
             id: "11111111-1111-4111-8111-111111111111",
             name: "Matemáticas",
@@ -539,7 +541,8 @@ struct OfflinePersistenceTests {
             academicYear: ApiStudentSubjectAcademicYearDto(
                 id: "44444444-4444-4444-8444-444444444444",
                 name: "2026"
-            )
+            ),
+            iconKey: iconKey, colorKey: colorKey
         )
 
         let payload = try OfflineSubjectsScheduleCodec.encodeSubjects([response])
@@ -552,6 +555,9 @@ struct OfflinePersistenceTests {
         #expect(decoded[0].name == "Matemáticas")
         #expect(decoded[0].teacherFirstName.isEmpty)
         #expect(decoded[0].teacherLastName.isEmpty)
+        #expect(decoded[0].iconKey == (iconKey == "unknown-icon" ? nil : iconKey))
+        #expect(decoded[0].colorKey == (colorKey == "unknown-color" ? nil : colorKey))
+        #expect(!encodedText.contains("unknown-"))
     }
 
     @Test func subjectSnapshotRejectsTextBeyondApprovedColumnLimits() {
@@ -597,7 +603,11 @@ struct OfflinePersistenceTests {
         }
     }
 
-    @Test func scheduleSnapshotExcludesClassroomRoomAndTeacherFields() throws {
+    @Test(arguments: ["monitor", "leaf", "unknown-icon", nil] as [String?],
+          ["yellow", "indigo", "green", "unknown-color", nil] as [String?])
+    func scheduleSnapshotExcludesClassroomRoomAndTeacherFields(iconKey: String?, colorKey: String?) throws {
+        let iconJSON = iconKey.map { "\"\($0)\"" } ?? "null"
+        let colorJSON = colorKey.map { "\"\($0)\"" } ?? "null"
         let response = try JSONDecoder().decode([ApiStudentScheduleDto].self, from: Data("""
         [{
           "id":"11111111-1111-4111-8111-111111111111",
@@ -608,7 +618,7 @@ struct OfflinePersistenceTests {
           "classroom":{"id":"22222222-2222-4222-8222-222222222222","name":"9A"},
           "teachingAssignment":{
             "id":"33333333-3333-4333-8333-333333333333",
-            "subject":{"id":"44444444-4444-4444-8444-444444444444","name":"Matemáticas"},
+            "subject":{"id":"44444444-4444-4444-8444-444444444444","name":"Matemáticas","iconKey":\(iconJSON),"colorKey":\(colorJSON)},
             "teacher":{"user":{"firstName":"Do not persist","lastName":"Teacher"}}
           }
         }]
@@ -624,6 +634,9 @@ struct OfflinePersistenceTests {
         #expect(decoded.first?.endsAt == "09:00:00")
         #expect(decoded.first?.teacherFirstName.isEmpty == true)
         #expect(decoded.first?.classroomName.isEmpty == true)
+        #expect(decoded.first?.iconKey == (iconKey == "unknown-icon" ? nil : iconKey))
+        #expect(decoded.first?.colorKey == (colorKey == "unknown-color" ? nil : colorKey))
+        #expect(!encodedText.contains("unknown-"))
     }
 
     @Test func contextPreferenceRequiresExactlyOneHint() throws {
