@@ -10,7 +10,7 @@ struct SubjectVisualBadge: View {
             "book-open": "book", "calculator": "calc", "flask": "flask",
             "globe": "globe", "music": "music.note", "palette": "paintpalette",
             "code": "chevron.left.forwardslash.chevron.right", "dumbbell": "dumbbell",
-            "leaf": "leaf"
+            "leaf": "leaf", "monitor": "display"
         ][iconKey ?? ""] ?? "book"
     }
 
@@ -22,6 +22,8 @@ struct SubjectVisualBadge: View {
         case "amber": return (0x92400e, 0xfef3c7)
         case "rose": return (0x9f1239, 0xffe4e6)
         case "green": return (0x166534, 0xdcfce7)
+        case "yellow": return (0x854d0e, 0xfef9c3)
+        case "indigo": return (0x3730a3, 0xe0e7ff)
         default: return (0x334155, 0xf1f5f9)
         }
     }
